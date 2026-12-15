@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { buildCvPdf, exportPublicSnapshot } from '../src/compiler.mjs';
 import { buildInterviewPrep, recordDebrief } from '../src/interview.mjs';
+import { listCheckpoints, loadCheckpoint, loadPlaybook, saveCheckpoint, savePlaybook } from '../src/jit.mjs';
 import { initLedger, loadLedger, resolveWorkspace, validateLedger } from '../src/ledger.mjs';
 import { scoreJob } from '../src/score.mjs';
 import { exportMarkdownSummary, importCareerOps, listApplications, upsertApplication } from '../src/store.mjs';
@@ -98,15 +99,54 @@ async function main() {
     }
     case 'inspect': {
       const url = args[1] || flag('url');
-      console.log(JSON.stringify(await inspectForm(url, { cdpUrl: flag('cdp', '') }), null, 2));
+      console.log(JSON.stringify(await inspectForm(url, { cdpUrl: flag('cdp', ''), screenshotPath: flag('screenshot', '') }), null, 2));
       return;
     }
     case 'act': {
       const ledger = loadLedger(ws);
       const url = args[1] || flag('url');
-      const res = await actOnForm(ws, ledger, url, { cvPath: flag('cv', ''), cdpUrl: flag('cdp', '') });
+      const planFile = flag('plan', '');
+      const plan = planFile ? JSON.parse(readFileSync(planFile, 'utf8')) : null;
+      const res = await actOnForm(ws, ledger, url, { cvPath: flag('cv', ''), plan, cdpUrl: flag('cdp', '') });
       console.log(JSON.stringify(res, null, 2));
       return;
+    }
+    case 'playbook': {
+      const sub = args[1];
+      const ats = args[2] || flag('ats', 'generic');
+      if (sub === 'show') {
+        console.log(JSON.stringify({ ats, mappings: loadPlaybook(ws, ats) }, null, 2));
+        return;
+      }
+      if (sub === 'save') {
+        const file = flag('file', '');
+        if (!file) throw new Error('Usage: coach playbook save <ats> --file map.json');
+        const mappings = JSON.parse(readFileSync(file, 'utf8'));
+        console.log(JSON.stringify(savePlaybook(ws, ats, mappings), null, 2));
+        return;
+      }
+      throw new Error('Usage: coach playbook <show|save> <ats>');
+    }
+    case 'checkpoint': {
+      const sub = args[1];
+      if (sub === 'list') {
+        console.log(JSON.stringify(listCheckpoints(ws), null, 2));
+        return;
+      }
+      if (sub === 'show') {
+        console.log(JSON.stringify(loadCheckpoint(ws, args[2] || flag('id')), null, 2));
+        return;
+      }
+      if (sub === 'save') {
+        const id = args[2] || flag('id');
+        const url = flag('url', '');
+        const ats = detectAts(url);
+        const planFile = flag('plan', '');
+        const plan = planFile ? JSON.parse(readFileSync(planFile, 'utf8')) : null;
+        console.log(JSON.stringify(saveCheckpoint(ws, id, { url, ats, plan }), null, 2));
+        return;
+      }
+      throw new Error('Usage: coach checkpoint <list|show|save> ...');
     }
     case 'prep': {
       const ledger = loadLedger(ws);

@@ -10,6 +10,7 @@ import { initLedger, loadLedger, validateLedger } from '../src/ledger.mjs';
 import { scoreJob } from '../src/score.mjs';
 import { exportMarkdownSummary, importCareerOps, listApplications, upsertApplication } from '../src/store.mjs';
 import { detectAts } from '../src/browser.mjs';
+import { buildHitlDiff, listCheckpoints, loadCheckpoint, loadPlaybook, pruneAxTree, saveCheckpoint, savePlaybook } from '../src/jit.mjs';
 
 function makeSyntheticLedger() {
   return {
@@ -194,6 +195,42 @@ test('importCareerOps and exportPublicSnapshot preserve PII boundary', () => {
     assert.equal(snap.candidate.name, 'Ada Lovelace');
     assert.equal(snap.candidate.email, undefined);
     assert.equal(snap.candidate.phone, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('JIT helpers: pruneAxTree, playbook cache, checkpoints, and HITL diff', () => {
+  const pruned = pruneAxTree({
+    role: 'WebArea',
+    children: [
+      { role: 'generic', name: 'noise', children: [{ role: 'textbox', name: 'Email', required: true }] },
+      { role: 'button', name: 'Submit' },
+    ],
+  });
+  assert.deepEqual(pruned, [
+    { role: 'textbox', name: 'Email', required: true },
+    { role: 'button', name: 'Submit' },
+  ]);
+
+  const dir = mkdtempSync(join(tmpdir(), 'coach-jit-'));
+  try {
+    assert.equal(loadPlaybook(dir, 'inhire').email, 'input[name="email"]');
+    savePlaybook(dir, 'inhire', { customField: 'input[name="custom"]' });
+    assert.equal(loadPlaybook(dir, 'inhire').customField, 'input[name="custom"]');
+
+    saveCheckpoint(dir, 'vaga-123', { url: 'https://empresa.inhire.app/vagas/1', ats: 'inhire' });
+    assert.equal(loadCheckpoint(dir, 'vaga-123').ats, 'inhire');
+    assert.equal(listCheckpoints(dir).length, 1);
+
+    const diff = buildHitlDiff({
+      autoApplied: ['name', 'email'],
+      inferred: [{ key: 'years', value: '5' }],
+      gates: ['human_gate_captcha'],
+    });
+    assert.equal(diff.autoAppliedCount, 2);
+    assert.equal(diff.needsHumanAttention, true);
+    assert.equal(diff.pausedBeforeSubmit, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

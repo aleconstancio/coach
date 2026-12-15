@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { buildHitlDiff, loadPlaybook, pruneAxTree } from './jit.mjs';
 import { loadVault, resolveWorkspace } from './ledger.mjs';
 
 const require = createRequire(import.meta.url);
@@ -71,14 +72,18 @@ async function getPage(browser, url) {
 }
 
 /**
- * Semantic Browser Protocol — inspect:
- * Returns a clean, low-token JSON schema of visible form controls, gates,
- * file inputs, and submit buttons instead of raw DOM.
+ * 3-Layer Perception (AXTree + DOM controls/gates + optional surgical screenshot).
  */
-export async function inspectForm(url, { cdpUrl } = {}) {
+export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
   const browser = await connectCdp(cdpUrl);
   try {
     const page = await getPage(browser, url);
+    let axTree = [];
+    if (page.accessibility?.snapshot) {
+      const rawAx = await page.accessibility.snapshot({ interestingOnly: true }).catch(() => null);
+      if (rawAx) axTree = pruneAxTree(rawAx);
+    }
+
     const snap = await page.evaluate(() => {
       const vis = (el) => {
         const r = el.getBoundingClientRect();
@@ -118,6 +123,10 @@ export async function inspectForm(url, { cdpUrl } = {}) {
       return { url: page.url(), title: document.title, gates, controls, buttons };
     });
 
+    if (screenshotPath) {
+      await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
+    }
+
     let gateState = 'ready';
     if (snap.gates.expired) gateState = 'expired';
     else if (snap.gates.cloudflare) gateState = 'cloudflare_wait';
@@ -125,72 +134,120 @@ export async function inspectForm(url, { cdpUrl } = {}) {
     else if (snap.gates.captcha) gateState = 'human_gate_captcha';
     else if (snap.gates.loginRequired) gateState = 'login_required';
 
-    return { ats: detectAts(snap.url), gateState, ...snap };
+    return { ats: detectAts(snap.url), gateState, axTree, ...snap, screenshotPath: screenshotPath || null };
   } finally {
     await browser.close();
   }
 }
 
 /**
- * Semantic Browser Protocol — act:
- * Fills visible text/email/tel/url/city/consent controls from Candidate Ledger + Vault
- * and uploads the selected PDF without ever clicking final Submit.
+ * JIT Deterministic Batch Execution + Self-Healing Deopt + HITL Diff.
+ * Applies cached playbook selectors + heuristic contact fills + optional section plan,
+ * returning only inferred/open/broken items for human review.
  */
-export async function actOnForm(workspace, ledger, url, { cvPath, cdpUrl } = {}) {
+export async function actOnForm(workspace, ledger, url, { cvPath, plan = null, cdpUrl } = {}) {
   const vault = loadVault(workspace);
-  const c = { ...ledger.candidate, ...vault };
+  const cand = { ...ledger.candidate, ...vault };
   const ats = detectAts(url);
+  const playbook = loadPlaybook(workspace, ats);
   const browser = await connectCdp(cdpUrl);
   try {
     const page = await getPage(browser, url);
-    const result = await page.evaluate(({ cand, atsName }) => {
-      const filled = [];
-      const setVal = (el, val, key) => {
-        if (!el || !val || el.disabled || el.readOnly || el.value?.trim()) return;
+    const execRes = await page.evaluate(({ c, pb, batchPlan }) => {
+      const autoApplied = [];
+      const inferred = [];
+      const selfHealRequired = [];
+
+      const setVal = (el, val, key, isInferred = false) => {
+        if (!el || !val || el.disabled || el.readOnly) return false;
+        if (el.value?.trim()) return true;
         const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
         const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
         if (setter) setter.call(el, val);
         else el.value = val;
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
-        filled.push(key);
+        if (el.value?.trim() !== String(val).trim()) {
+          selfHealRequired.push({ key, reason: 'value_did_not_stick' });
+          return false;
+        }
+        if (isInferred) inferred.push({ key, value: String(val).slice(0, 80) });
+        else autoApplied.push(key);
+        return true;
       };
+
+      // 1. Playbook-cached deterministic selectors first (zero-token hot path)
+      const fieldVals = { name: c.name, taxId: c.taxId, email: c.email, phone: c.phone, linkedin: c.linkedin };
+      for (const [k, sel] of Object.entries(pb)) {
+        if (k === 'file' || k === 'consentCheckbox') continue;
+        const el = document.querySelector(sel);
+        if (!el) {
+          selfHealRequired.push({ key: k, selector: sel, reason: 'playbook_selector_miss' });
+        } else if (fieldVals[k]) {
+          setVal(el, fieldVals[k], k);
+        }
+      }
+
+      // 2. Heuristic fallback for uncached fields
       for (const el of document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea')) {
         const vField = el.closest('.v-field, .v-input');
         const vLabel = vField ? vField.querySelector('label, .v-label')?.innerText || '' : '';
         const forLabel = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.innerText || '' : '';
         const hint = `${el.name || ''} ${el.id || ''} ${el.placeholder || ''} ${el.getAttribute('aria-label') || ''} ${forLabel} ${vLabel}`.toLowerCase();
 
-        if (el.type === 'email' || /\be-?mail\b/.test(hint)) setVal(el, cand.email, 'email');
-        else if (el.type === 'tel' || /\b(phone|telefone|celular|whatsapp)\b/.test(hint)) setVal(el, cand.phone, 'phone');
-        else if (/cpf|document\.value/.test(hint)) setVal(el, cand.taxId, 'taxId');
-        else if (/linkedin/.test(hint)) setVal(el, cand.linkedin, 'linkedin');
-        else if (/github/.test(hint)) setVal(el, cand.github, 'github');
-        else if (/portfolio|website|site pessoal/.test(hint)) setVal(el, cand.website, 'website');
-        else if (/first.?name|primeiro.?nome/.test(hint)) setVal(el, cand.firstName, 'firstName');
-        else if (/last.?name|sobrenome/.test(hint)) setVal(el, cand.lastName, 'lastName');
-        else if (/full.?name|nome completo|\bname\b|\bnome\b/.test(hint)) setVal(el, cand.name, 'name');
-        else if (/city|cidade|location|localiza/.test(hint)) setVal(el, cand.location, 'location');
+        if (el.type === 'email' || /\be-?mail\b/.test(hint)) setVal(el, c.email, 'email');
+        else if (el.type === 'tel' || /\b(phone|telefone|celular|whatsapp)\b/.test(hint)) setVal(el, c.phone, 'phone');
+        else if (/cpf|document\.value/.test(hint)) setVal(el, c.taxId, 'taxId');
+        else if (/linkedin/.test(hint)) setVal(el, c.linkedin, 'linkedin');
+        else if (/github/.test(hint)) setVal(el, c.github, 'github');
+        else if (/portfolio|website|site pessoal/.test(hint)) setVal(el, c.website, 'website');
+        else if (/first.?name|primeiro.?nome/.test(hint)) setVal(el, c.firstName, 'firstName');
+        else if (/last.?name|sobrenome/.test(hint)) setVal(el, c.lastName, 'lastName');
+        else if (/full.?name|nome completo|\bname\b|\bnome\b/.test(hint)) setVal(el, c.name, 'name');
+        else if (/city|cidade|location|localiza/.test(hint)) setVal(el, c.location, 'location');
       }
-      if (atsName === 'teamtailor') {
-        const consent = document.getElementById('candidate_consent_given');
+
+      // 3. Optional section-level JSON batch plan
+      for (const item of batchPlan?.fills || []) {
+        const el = document.querySelector(item.selector);
+        if (!el) selfHealRequired.push({ key: item.label || item.selector, selector: item.selector, reason: 'plan_selector_miss' });
+        else setVal(el, item.value, item.label || item.selector, Boolean(item.inferred));
+      }
+
+      if (pb.consentCheckbox) {
+        const consent = document.querySelector(pb.consentCheckbox);
         if (consent && !consent.checked) {
           consent.click();
-          filled.push('teamtailor_consent');
+          autoApplied.push('consentCheckbox');
         }
       }
-      return { filled };
-    }, { cand: c, atsName: ats });
+
+      const activeGates = [];
+      if (document.querySelector('iframe[src*="captcha"], iframe[src*="turnstile"], .h-captcha, .g-recaptcha')) {
+        activeGates.push('human_gate_captcha');
+      }
+      return { autoApplied, inferred, selfHealRequired, activeGates };
+    }, { c: cand, pb: playbook, batchPlan: plan });
 
     let uploaded = false;
     if (cvPath && existsSync(cvPath)) {
-      const sel = ats === 'breezy' ? 'input[name="cResume"]' : 'input[type="file"]';
+      const sel = playbook.file || 'input[type="file"]';
       const fi = page.locator(sel).first();
       if ((await fi.count()) > 0) {
         await fi.setInputFiles(cvPath).then(() => (uploaded = true)).catch(() => {});
       }
     }
-    return { ats, url: page.url(), ...result, uploaded, pausedBeforeSubmit: true };
+    if (uploaded) execRes.autoApplied.push('cvUpload');
+
+    const diff = buildHitlDiff({
+      autoApplied: execRes.autoApplied,
+      inferred: execRes.inferred,
+      openQuestions: plan?.openQuestions || [],
+      disclosures: plan?.disclosures || [],
+      selfHealRequired: execRes.selfHealRequired,
+      gates: execRes.activeGates,
+    });
+    return { ats, url: page.url(), uploaded, ...diff };
   } finally {
     await browser.close();
   }
