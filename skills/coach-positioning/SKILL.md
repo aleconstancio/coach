@@ -1,11 +1,15 @@
 ---
 name: coach-positioning
-description: Unify candidate positioning, compile strictly 1-page v3 CV PDFs, and keep site/LinkedIn/outreach aligned with the Ledger.
+description: Unify candidate positioning, compile strictly 1-page v3 CV PDFs, and sync portals (Indeed, LinkedIn, Gupy) before batch applications.
 ---
 
-# COACH — Positioning & CV Compiler
+# COACH — Positioning, CV Compiler & Portal Sync
 
-1. **Lead with role identity, not tool lists:** define 1–3 clear `tracks[]` in `coach-ledger.json` (e.g., Software & Data, Backend, Applied AI). Put database/cloud tooling in `skillGroups[]`, not the opening headline.
-2. **Compile from Ledger:** run `coach build --workspace <dir>` to render 1-page `v3` PDFs via headless Chromium and enforce `pdfinfo` page count (`pages === 1`) and `neverClaim` lint.
-3. **Eliminate drift:** whenever positioning, metrics, or stories change, update `coach-ledger.json` first and recompile PDFs rather than hand-editing detached Markdown files.
-4. **Inspect visually:** review compiled PDFs before distributing them to recruiters or portals.
+1. **Lead with role identity, not tool lists:** define 1–3 clear `tracks[]` in `coach-ledger.json`. Put database/cloud tooling in `skillGroups[]`, not the opening headline.
+2. **Compile from Ledger:** run `coach build --workspace <dir>` to render 1-page `v3` PDFs via headless Chromium and enforce `pdfinfo`/page-count (`pages === 1`) and `neverClaim` lint.
+3. **Portal Profile Sync (before any new application batch):**
+   - **Indeed (`profile.indeed.com`):** click `button[aria-label="Abrir opções de currículo"]` -> `[role="option"]` `"Substituir arquivo"` -> confirm `"Substituir currículo"` -> upload the compiled `v3` PDF.
+   - **LinkedIn (`linkedin.com/in/<handle>/`):** click `[aria-label="Editar introdução"]` and `[aria-label="Editar sobre"]`; edit `dialog[open] [contenteditable="true"][aria-label="Título|Sobre"]` and save. Close/reload between modals if a post-save verification `<dialog open>` intercepts clicks.
+   - **Gupy:** align "Sobre Mim", structured experiences, and skill pills before running Gupy batches.
+   - Run `coach session save` once logins and profiles are synced.
+4. **Eliminate drift:** update `coach-ledger.json` first and recompile PDFs rather than hand-editing detached Markdown files.

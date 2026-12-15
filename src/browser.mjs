@@ -94,24 +94,25 @@ export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
         smartapplyStuck: low.includes('preparando a avaliação'),
         loginRequired: /faça login|sign in|entrar com/.test(low.slice(0, 800)) && !document.querySelector('input[type="file"]'),
       };
-      const controls = [...document.querySelectorAll('input, textarea, select, .react-dropdown-select')]
+      const controls = [...document.querySelectorAll('input, textarea, select, .react-dropdown-select, [contenteditable="true"]')]
         .filter((el) => el.type !== 'hidden' && (el.type === 'file' || vis(el)))
         .map((el, idx) => {
           const vField = el.closest('.v-field, .v-input');
           const vLabel = vField ? vField.querySelector('label, .v-label')?.innerText || '' : '';
           const forLabel = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.innerText || '' : '';
+          const isCe = el.getAttribute('contenteditable') === 'true';
           return {
             idx,
-            kind: el.classList.contains('react-dropdown-select') ? 'react-select' : el.tagName.toLowerCase(),
+            kind: el.classList.contains('react-dropdown-select') ? 'react-select' : isCe ? 'contenteditable' : el.tagName.toLowerCase(),
             type: el.type || '',
             name: el.name || '',
             id: el.id || '',
             label: (forLabel || vLabel || el.getAttribute('aria-label') || el.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 80),
-            value: (el.value || '').slice(0, 80),
+            value: (isCe ? el.innerText : el.value || '').slice(0, 80),
             required: Boolean(el.required),
           };
         });
-      const buttons = [...document.querySelectorAll('button, input[type="submit"]')]
+      const buttons = [...document.querySelectorAll('button, input[type="submit"], [role="option"]')]
         .filter(vis)
         .map((b) => ({
           text: (b.innerText || b.value || '').replace(/\s+/g, ' ').trim().slice(0, 50),
@@ -157,14 +158,23 @@ export async function actOnForm(workspace, ledger, url, { cvPath, plan = null, c
 
       const setVal = (el, val, key, isInferred = false) => {
         if (!el || !val || el.disabled || el.readOnly) return false;
-        if (el.value?.trim()) return true;
-        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-        if (setter) setter.call(el, val);
-        else el.value = val;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-        if (el.value?.trim() !== String(val).trim()) {
+        const isCe = el.getAttribute('contenteditable') === 'true';
+        const cur = (isCe ? el.innerText : el.value) || '';
+        if (cur.trim()) return true;
+        if (isCe) {
+          el.focus();
+          el.textContent = String(val);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+          if (setter) setter.call(el, val);
+          else el.value = val;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const after = (isCe ? el.innerText : el.value) || '';
+        if (after.trim() !== String(val).trim()) {
           selfHealRequired.push({ key, reason: 'value_did_not_stick' });
           return false;
         }
