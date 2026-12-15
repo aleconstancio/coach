@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { renderCvHtml, buildCvPdf, exportPublicSnapshot } from '../src/compiler.mjs';
+import { buildInterviewPrep, recordDebrief } from '../src/interview.mjs';
+import { initLedger, loadLedger, validateLedger } from '../src/ledger.mjs';
+import { scoreJob } from '../src/score.mjs';
+import { exportMarkdownSummary, importCareerOps, listApplications, upsertApplication } from '../src/store.mjs';
+import { detectAts } from '../src/browser.mjs';
+
+function makeSyntheticLedger() {
+  return {
+    schemaVersion: 1,
+    candidate: {
+      name: 'Ada Lovelace',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.org',
+      phone: '+55 11 99999-0000',
+      location: 'Remote · UTC-3',
+      linkedin: 'https://www.linkedin.com/in/adalovelace/',
+      github: 'https://github.com/adalovelace',
+      website: 'https://adalovelace.example.org',
+    },
+    constraints: { remoteOnly: true },
+    capabilities: {
+      production: ['python', 'sql', 'postgresql', 'airflow', 'go'],
+      functional: ['node.js', 'typescript'],
+      neverClaim: ['databricks', 'c#'],
+    },
+    tracks: [
+      {
+        id: 'data',
+        lang: 'en',
+        headline: 'Software & Data Engineer',
+        summary: 'Built production PostgreSQL and Airflow pipelines.',
+        competencies: ['SQL & PostgreSQL', 'Python & Airflow', 'Go Backend Services'],
+      },
+    ],
+    experience: [
+      {
+        company: 'Analytical Engine Co',
+        role: 'Data Engineer',
+        location: 'Remote',
+        dates: '2023 – Present',
+        bullets: ['Migrated 50+ legacy SQL databases into PostgreSQL with automated reconciliation.'],
+      },
+    ],
+    projects: [
+      { name: 'NoteG', tech: 'Go, PostgreSQL', description: 'Deterministic verification runtime.' },
+    ],
+    education: [{ title: 'B.S. Computer Engineering', org: 'Open University', year: '2026' }],
+    skillGroups: [{ category: 'Core', items: 'Python, SQL, PostgreSQL, Airflow, Go' }],
+    stories: [
+      {
+        title: 'Legacy ERP cutover',
+        tags: ['sql', 'postgresql', 'migration'],
+        situation: '50 legacy databases needed zero-downtime migration.',
+        action: 'Built idempotent reconciliation checks.',
+        result: '100% referential integrity preserved.',
+      },
+    ],
+    answers: {},
+  };
+}
+
+test('ledger init, validate, and neverClaim leak guard', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'coach-test-'));
+  try {
+    const res = initLedger(dir);
+    assert.equal(res.created, true);
+    const loaded = loadLedger(dir);
+    assert.equal(validateLedger(loaded).valid, true);
+
+    const bad = makeSyntheticLedger();
+    bad.tracks[0].summary = 'Expert in Databricks pipelines.';
+    const v = validateLedger(bad);
+    assert.equal(v.valid, false);
+    assert.match(v.errors[0], /neverClaim term leaked/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('scoreJob separates strongMatches, transferableGaps, and hardBlockers', () => {
+  const ledger = makeSyntheticLedger();
+  const good = scoreJob(ledger, 'Looking for Python, PostgreSQL, Airflow. Nice to have: Databricks.', {
+    title: 'Data Engineer',
+  });
+  assert.equal(good.decision, 'Apply');
+  assert.ok(good.strongMatches.includes('postgresql'));
+  assert.ok(good.transferableGaps.includes('databricks'));
+
+  const blocked = scoreJob(ledger, 'Experiência obrigatória em C# .NET e presencial only', {
+    title: 'Backend C#',
+  });
+  assert.equal(blocked.decision, 'Skip');
+  assert.ok(blocked.hardBlockers.includes('c#/.net mandatory'));
+});
+
+test('store requires submission evidence for Applied and exports markdown', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'coach-store-'));
+  try {
+    assert.throws(
+      () => upsertApplication(dir, { company: 'Acme', role: 'Data Eng', status: 'Applied' }),
+      /without confirmation evidence/
+    );
+    upsertApplication(dir, {
+      company: 'Acme',
+      role: 'Data Eng',
+      status: 'Applied',
+      score: 4.3,
+      evidence: 'Candidatura enviada #991',
+    });
+    const list = listApplications(dir);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].status, 'Applied');
+    const md = exportMarkdownSummary(dir);
+    assert.match(md, /\| 1 \| Acme \| Data Eng \| Applied \| 4\.3 \|/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('compiler renders dynamic links and builds strict 1-page PDF', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'coach-pdf-'));
+  try {
+    const ledger = makeSyntheticLedger();
+    const html = renderCvHtml(ledger, { trackId: 'data' });
+    assert.match(html, /href="https:\/\/adalovelace\.example\.org"/);
+    assert.doesNotMatch(html, /Alexandre Constancio/);
+
+    const built = buildCvPdf(dir, ledger, { trackId: 'data' });
+    assert.equal(built.pages, 1);
+    assert.equal(existsSync(built.pdfPath), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('interview prep and debrief close the Ledger loop', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'coach-int-'));
+  try {
+    const ledger = makeSyntheticLedger();
+    const prep = buildInterviewPrep(ledger, {
+      company: 'Acme',
+      role: 'Data Engineer',
+      jdText: 'Need PostgreSQL migration experience and Databricks knowledge.',
+    });
+    assert.equal(prep.topStories[0].title, 'Legacy ERP cutover');
+    assert.equal(prep.gapDefenses[0].gap, 'databricks');
+
+    const deb = recordDebrief(dir, {
+      company: 'Acme',
+      role: 'Data Engineer',
+      outcome: 'passed',
+      questions: ['How did you reconcile 50 DBs?'],
+      gapsFound: ['cdc'],
+    });
+    assert.equal(deb.ledgerSuggestions[0].topic, 'cdc');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('detectAts identifies supported boards and CLI executes', () => {
+  assert.equal(detectAts('https://empresa.inhire.app/vagas/1'), 'inhire');
+  assert.equal(detectAts('https://app.quickin.io/x/jobs/2'), 'quickin');
+  const out = execFileSync(process.execPath, ['bin/coach.mjs', 'detect', 'https://job-boards.greenhouse.io/a/jobs/1'], {
+    encoding: 'utf8',
+  });
+  assert.equal(JSON.parse(out).ats, 'greenhouse');
+});
+
+test('importCareerOps and exportPublicSnapshot preserve PII boundary', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'coach-mig-'));
+  try {
+    const appsMd = join(dir, 'applications.md');
+    writeFileSync(
+      appsMd,
+      '| 1 | [Acme](reports/1.md) | Data Eng | Applied | 4.5 | 2026-12-01 |\n| 2 | Beta | Backend | Evaluated | 3.8 | 2026-12-02 |\n',
+      'utf8'
+    );
+    const imp = importCareerOps(dir, appsMd);
+    assert.equal(imp.imported, 2);
+    assert.equal(importCareerOps(dir, appsMd).imported, 0);
+
+    const ledger = makeSyntheticLedger();
+    const snapPath = exportPublicSnapshot(dir, ledger);
+    const snap = JSON.parse(readFileSync(snapPath, 'utf8'));
+    assert.equal(snap.candidate.name, 'Ada Lovelace');
+    assert.equal(snap.candidate.email, undefined);
+    assert.equal(snap.candidate.phone, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

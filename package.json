@@ -1,0 +1,20 @@
+{
+  "name": "@aleconstancio/coach",
+  "version": "0.1.0",
+  "description": "Standalone end-to-end agentic career operating engine: Candidate Ledger, v3 CV compiler, honest job scoring, semantic CDP browser protocol, and interview copilot.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "coach": "./bin/coach.mjs"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "verify": "for f in bin/*.mjs src/*.mjs tests/*.mjs; do node --check \"$f\"; done && node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
