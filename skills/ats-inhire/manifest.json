@@ -1,0 +1,11 @@
+{
+  "ats": "inhire",
+  "priority": 100,
+  "urlPatterns": [
+    "inhire.app"
+  ],
+  "domSignatures": [
+    ".react-dropdown-select",
+    "districtBr"
+  ]
+}

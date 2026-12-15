@@ -1,0 +1,10 @@
+{
+  "ats": "teamtailor",
+  "priority": 100,
+  "urlPatterns": [
+    "teamtailor"
+  ],
+  "domSignatures": [
+    "#candidate_consent_given"
+  ]
+}

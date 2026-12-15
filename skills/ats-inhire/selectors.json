@@ -1,0 +1,8 @@
+{
+  "name": "input[name=\"name\"]",
+  "taxId": "input[name=\"document.value\"]",
+  "email": "input[name=\"email\"]",
+  "phone": "input[name=\"phone\"]",
+  "linkedin": "input[name=\"linkedinUsername\"]",
+  "file": "input[name=\"resume\"]"
+}

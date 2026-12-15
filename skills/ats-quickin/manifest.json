@@ -1,0 +1,11 @@
+{
+  "ats": "quickin",
+  "priority": 100,
+  "urlPatterns": [
+    "quickin.io"
+  ],
+  "domSignatures": [
+    ".v-field",
+    "ENVIAR CANDIDATURA"
+  ]
+}

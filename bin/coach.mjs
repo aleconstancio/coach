@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { buildCvPdf, exportPublicSnapshot } from '../src/compiler.mjs';
+import { loadDriverBundle, readTelemetry, routeDriver } from '../src/drivers.mjs';
 import { buildInterviewPrep, recordDebrief } from '../src/interview.mjs';
 import { listCheckpoints, loadCheckpoint, loadPlaybook, saveCheckpoint, savePlaybook } from '../src/jit.mjs';
 import { initLedger, loadLedger, resolveWorkspace, validateLedger } from '../src/ledger.mjs';
@@ -95,6 +96,20 @@ async function main() {
     case 'detect': {
       const url = args[1] || flag('url');
       console.log(JSON.stringify({ url, ats: detectAts(url) }));
+      return;
+    }
+    case 'route': {
+      const url = args[1] || flag('url');
+      console.log(JSON.stringify(routeDriver(url), null, 2));
+      return;
+    }
+    case 'driver': {
+      const target = args[1] || flag('ats');
+      console.log(JSON.stringify(loadDriverBundle(target), null, 2));
+      return;
+    }
+    case 'telemetry': {
+      console.log(JSON.stringify(readTelemetry(ws), null, 2));
       return;
     }
     case 'inspect': {

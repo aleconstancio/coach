@@ -1,0 +1,10 @@
+{
+  "ats": "gupy",
+  "priority": 100,
+  "urlPatterns": [
+    "gupy.io"
+  ],
+  "domSignatures": [
+    "gupy"
+  ]
+}

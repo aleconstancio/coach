@@ -10,6 +10,7 @@ import { initLedger, loadLedger, validateLedger } from '../src/ledger.mjs';
 import { scoreJob } from '../src/score.mjs';
 import { exportMarkdownSummary, importCareerOps, listApplications, upsertApplication } from '../src/store.mjs';
 import { detectAts } from '../src/browser.mjs';
+import { loadDriverBundle, readTelemetry, recordDriverOutcome, routeDriver } from '../src/drivers.mjs';
 import { buildHitlDiff, listCheckpoints, loadCheckpoint, loadPlaybook, pruneAxTree, saveCheckpoint, savePlaybook } from '../src/jit.mjs';
 
 function makeSyntheticLedger() {
@@ -231,6 +232,33 @@ test('JIT helpers: pruneAxTree, playbook cache, checkpoints, and HITL diff', () 
     assert.equal(diff.autoAppliedCount, 2);
     assert.equal(diff.needsHumanAttention, true);
     assert.equal(diff.pausedBeforeSubmit, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('HAL driver registry routes deterministically, discloses progressively, and records telemetry', () => {
+  const routed = routeDriver('https://empresa.inhire.app/vagas/999');
+  assert.equal(routed.matched, true);
+  assert.equal(routed.ats, 'inhire');
+  assert.equal(routed.driverId, 'ats-inhire');
+
+  const domRouted = routeDriver('https://custom.jobs/apply', ['.v-field', 'ENVIAR CANDIDATURA']);
+  assert.equal(domRouted.matched, true);
+  assert.equal(domRouted.ats, 'quickin');
+
+  const bundle = loadDriverBundle('teamtailor');
+  assert.equal(bundle.selectors.consentCheckbox, '#candidate_consent_given');
+  assert.match(bundle.skillDoc, /422/);
+
+  const dir = mkdtempSync(join(tmpdir(), 'coach-tel-'));
+  try {
+    recordDriverOutcome(dir, 'inhire', { ok: true, deoptCount: 0 });
+    recordDriverOutcome(dir, 'inhire', { ok: false, deoptCount: 2 });
+    const tel = readTelemetry(dir);
+    assert.equal(tel.inhire.runs, 2);
+    assert.equal(tel.inhire.cleanHits, 1);
+    assert.equal(tel.inhire.deopts, 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

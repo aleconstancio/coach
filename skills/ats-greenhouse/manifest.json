@@ -1,0 +1,10 @@
+{
+  "ats": "greenhouse",
+  "priority": 100,
+  "urlPatterns": [
+    "greenhouse.io"
+  ],
+  "domSignatures": [
+    "application_form"
+  ]
+}

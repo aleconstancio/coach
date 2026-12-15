@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadDriverBundle } from './drivers.mjs';
 import { resolveWorkspace } from './ledger.mjs';
 
 const INTERACTIVE_ROLES = new Set([
@@ -37,25 +38,8 @@ export function pruneAxTree(node, maxNodes = 60) {
   return out;
 }
 
-const DEFAULT_PLAYBOOKS = {
-  inhire: {
-    name: 'input[name="name"]',
-    taxId: 'input[name="document.value"]',
-    email: 'input[name="email"]',
-    phone: 'input[name="phone"]',
-    linkedin: 'input[name="linkedinUsername"]',
-    file: 'input[name="resume"]',
-  },
-  breezy: {
-    file: 'input[name="cResume"]',
-  },
-  teamtailor: {
-    consentCheckbox: '#candidate_consent_given',
-  },
-};
-
 export function loadPlaybook(workspace, ats) {
-  const base = { ...(DEFAULT_PLAYBOOKS[ats] || {}) };
+  const base = { ...(loadDriverBundle(ats).selectors || {}) };
   const file = join(resolveWorkspace(workspace), '.coach', 'playbooks', `${ats}.json`);
   if (!existsSync(file)) return base;
   try {

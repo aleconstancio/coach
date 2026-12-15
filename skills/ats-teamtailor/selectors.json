@@ -1,0 +1,4 @@
+{
+  "consentCheckbox": "#candidate_consent_given",
+  "file": "input[type=\"file\"]"
+}

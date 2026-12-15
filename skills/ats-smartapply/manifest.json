@@ -1,0 +1,10 @@
+{
+  "ats": "smartapply",
+  "priority": 100,
+  "urlPatterns": [
+    "smartapply.indeed.com"
+  ],
+  "domSignatures": [
+    "indeedapply"
+  ]
+}

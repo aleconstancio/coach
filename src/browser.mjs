@@ -1,25 +1,22 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { recordDriverOutcome, routeDriver } from './drivers.mjs';
 import { buildHitlDiff, loadPlaybook, pruneAxTree } from './jit.mjs';
 import { loadVault, resolveWorkspace } from './ledger.mjs';
 
 const require = createRequire(import.meta.url);
 
 export function detectAts(rawUrl) {
+  const routed = routeDriver(rawUrl);
+  if (routed.matched) return routed.ats;
   const u = (rawUrl || '').toLowerCase();
-  if (u.includes('inhire.app')) return 'inhire';
-  if (u.includes('quickin.io')) return 'quickin';
-  if (u.includes('gupy.io')) return 'gupy';
-  if (u.includes('smartapply.indeed.com')) return 'smartapply';
   if (u.includes('indeed.com')) return 'indeed';
-  if (u.includes('greenhouse.io')) return 'greenhouse';
   if (u.includes('ashbyhq.com')) return 'ashby';
   if (u.includes('jobs.lever.co')) return 'lever';
   if (u.includes('breezy.hr')) return 'breezy';
   if (u.includes('myworkdayjobs.com')) return 'workday';
   if (u.includes('linkedin.com')) return 'linkedin';
-  if (u.includes('teamtailor')) return 'teamtailor';
   return 'generic';
 }
 
@@ -246,6 +243,10 @@ export async function actOnForm(workspace, ledger, url, { cvPath, plan = null, c
       disclosures: plan?.disclosures || [],
       selfHealRequired: execRes.selfHealRequired,
       gates: execRes.activeGates,
+    });
+    recordDriverOutcome(workspace, ats, {
+      ok: execRes.selfHealRequired.length === 0,
+      deoptCount: execRes.selfHealRequired.length,
     });
     return { ats, url: page.url(), uploaded, ...diff };
   } finally {
