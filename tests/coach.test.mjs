@@ -9,7 +9,7 @@ import { buildInterviewPrep, recordDebrief } from '../src/interview.mjs';
 import { initLedger, loadLedger, validateLedger } from '../src/ledger.mjs';
 import { scoreJob } from '../src/score.mjs';
 import { exportMarkdownSummary, importCareerOps, listApplications, upsertApplication } from '../src/store.mjs';
-import { detectAts } from '../src/browser.mjs';
+import { detectAts, detectOutcome } from '../src/browser.mjs';
 import { loadDriverBundle, readTelemetry, recordDriverOutcome, routeDriver } from '../src/drivers.mjs';
 import { buildHitlDiff, listCheckpoints, loadCheckpoint, loadPlaybook, pruneAxTree, saveCheckpoint, savePlaybook } from '../src/jit.mjs';
 
@@ -259,6 +259,35 @@ test('HAL driver registry routes deterministically, discloses progressively, and
     assert.equal(tel.inhire.runs, 2);
     assert.equal(tel.inhire.cleanHits, 1);
     assert.equal(tel.inhire.deopts, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('detectOutcome catches /reproved knockout, ats-jobbol routes, and importCareerOps parses date column', () => {
+  assert.equal(
+    detectOutcome('https://aircompany.gupy.io/candidates/applications/785915024/steps/1/curriculum/reproved', 'Candidatura finalizada!'),
+    'rejected_knockout'
+  );
+  assert.equal(
+    detectOutcome('https://aircompany.gupy.io/candidates/applications/785907114/steps/1/curriculum', 'Candidatura finalizada!'),
+    'confirmed_applied'
+  );
+  assert.equal(routeDriver('https://www.jobbol.com.br/candidatura/230618/2163').ats, 'jobbol');
+
+  const dir = mkdtempSync(join(tmpdir(), 'coach-datecol-'));
+  try {
+    const appsMd = join(dir, 'applications.md');
+    writeFileSync(
+      appsMd,
+      '| 185 | 2026-12-15 | AIR COMPANY | Power BI Data Analyst | - | Rejected | cv/x.pdf |\n',
+      'utf8'
+    );
+    importCareerOps(dir, appsMd);
+    const list = listApplications(dir);
+    assert.equal(list[0].company, 'AIR COMPANY');
+    assert.equal(list[0].role, 'Power BI Data Analyst');
+    assert.equal(list[0].status, 'Rejected');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

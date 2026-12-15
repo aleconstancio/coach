@@ -1,0 +1,6 @@
+{
+  "ats": "jobbol",
+  "priority": 100,
+  "urlPatterns": ["jobbol.com.br"],
+  "domSignatures": ["#localCidade", "Aceitar cookies"]
+}

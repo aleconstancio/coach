@@ -69,8 +69,20 @@ async function getPage(browser, url) {
   return { page, owned: !existing };
 }
 
+export function detectOutcome(url, bodyText = '') {
+  const u = (url || '').toLowerCase();
+  const low = (bodyText || '').toLowerCase();
+  if (/\/reproved\b/.test(u) || /não avançou nesta etapa|infelizmente não foi possível|candidatura reprovada/.test(low)) {
+    return 'rejected_knockout';
+  }
+  if (/candidatura finalizada|candidatura enviada|application submitted|thank you for applying/.test(low)) {
+    return 'confirmed_applied';
+  }
+  return 'in_progress';
+}
+
 /**
- * 3-Layer Perception (AXTree + DOM controls/gates + optional surgical screenshot).
+ * 3-Layer Perception (AXTree + DOM controls/gates + ancestral label fallback + outcome).
  */
 export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
   const browser = await connectCdp(cdpUrl);
@@ -95,7 +107,24 @@ export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
         cloudflare: /um momento|just a moment|verificação adicional/.test(low),
         captcha: Boolean(document.querySelector('iframe[src*="captcha"], iframe[src*="turnstile"], .h-captcha, .g-recaptcha')),
         smartapplyStuck: low.includes('preparando a avaliação'),
-        loginRequired: /faça login|sign in|entrar com/.test(low.slice(0, 800)) && !document.querySelector('input[type="file"]'),
+        loginRequired: /faça login|sign in|entrar com|link de acesso/.test(low.slice(0, 1200)) && !document.querySelector('input[type="file"]'),
+      };
+      const genericPlaceholder = /^(enter|search|select|choose|digite|selecione|escolha|\.{3})?$/i;
+      const findAncestralLabel = (el) => {
+        let cur = el.parentElement;
+        for (let depth = 0; depth < 3 && cur; depth++, cur = cur.parentElement) {
+          const lbl = cur.querySelector('label, legend, [class*="label"], [class*="question"]');
+          if (lbl && lbl.innerText) {
+            const txt = lbl.innerText.replace(/\s+/g, ' ').trim();
+            if (txt && txt.length < 140) return txt;
+          }
+          const prev = cur.previousElementSibling;
+          if (prev && prev.innerText) {
+            const txt = prev.innerText.replace(/\s+/g, ' ').trim();
+            if (txt && txt.length < 140) return txt;
+          }
+        }
+        return '';
       };
       const controls = [...document.querySelectorAll('input, textarea, select, .react-dropdown-select, [contenteditable="true"]')]
         .filter((el) => el.type !== 'hidden' && (el.type === 'file' || vis(el)))
@@ -104,13 +133,17 @@ export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
           const vLabel = vField ? vField.querySelector('label, .v-label')?.innerText || '' : '';
           const forLabel = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.innerText || '' : '';
           const isCe = el.getAttribute('contenteditable') === 'true';
+          let label = (forLabel || vLabel || el.getAttribute('aria-label') || el.placeholder || '').replace(/\s+/g, ' ').trim();
+          if (!label || genericPlaceholder.test(label)) {
+            label = findAncestralLabel(el) || label;
+          }
           return {
             idx,
             kind: el.classList.contains('react-dropdown-select') ? 'react-select' : isCe ? 'contenteditable' : el.tagName.toLowerCase(),
             type: el.type || '',
             name: el.name || '',
             id: el.id || '',
-            label: (forLabel || vLabel || el.getAttribute('aria-label') || el.placeholder || '').replace(/\s+/g, ' ').trim().slice(0, 80),
+            label: label.slice(0, 100),
             value: (isCe ? el.innerText : el.value || '').slice(0, 80),
             required: Boolean(el.required),
           };
@@ -121,21 +154,24 @@ export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
           text: (b.innerText || b.value || '').replace(/\s+/g, ' ').trim().slice(0, 50),
           disabled: Boolean(b.disabled),
         }));
-      return { url: location.href, title: document.title, gates, controls, buttons };
+      return { url: location.href, title: document.title, bodySample: low.slice(0, 1500), gates, controls, buttons };
     });
 
     if (screenshotPath) {
       await page.screenshot({ path: screenshotPath, fullPage: false }).catch(() => {});
     }
 
+    const outcome = detectOutcome(snap.url, snap.bodySample);
     let gateState = 'ready';
-    if (snap.gates.expired) gateState = 'expired';
+    if (outcome === 'rejected_knockout') gateState = 'rejected_knockout';
+    else if (snap.gates.expired) gateState = 'expired';
     else if (snap.gates.cloudflare) gateState = 'cloudflare_wait';
     else if (snap.gates.smartapplyStuck) gateState = 'smartapply_stuck_abort';
     else if (snap.gates.captcha) gateState = 'human_gate_captcha';
     else if (snap.gates.loginRequired) gateState = 'login_required';
 
-    return { ats: detectAts(snap.url), gateState, axTree, ...snap, screenshotPath: screenshotPath || null };
+    const { bodySample: _omitted, ...cleanSnap } = snap;
+    return { ats: detectAts(cleanSnap.url), gateState, outcome, axTree, ...cleanSnap, screenshotPath: screenshotPath || null };
   } finally {
     if (owned && page) await page.close().catch(() => {});
     await browser.close();
@@ -218,11 +254,42 @@ export async function actOnForm(workspace, ledger, url, { cvPath, plan = null, c
         else if (/city|cidade|location|localiza/.test(hint)) setVal(el, c.location, 'location');
       }
 
-      // 3. Optional section-level JSON batch plan
+      // 3. Optional section-level JSON batch plan (fills, selects, radios)
       for (const item of batchPlan?.fills || []) {
         const el = document.querySelector(item.selector);
         if (!el) selfHealRequired.push({ key: item.label || item.selector, selector: item.selector, reason: 'plan_selector_miss' });
         else setVal(el, item.value, item.label || item.selector, Boolean(item.inferred));
+      }
+      for (const selItem of batchPlan?.selects || []) {
+        const el = document.querySelector(selItem.selector);
+        if (!el) {
+          selfHealRequired.push({ key: selItem.label || selItem.selector, selector: selItem.selector, reason: 'select_miss' });
+        } else {
+          const opt = [...(el.options || [])].find(
+            (o) => o.value === selItem.value || (o.text || '').toLowerCase().includes(String(selItem.value).toLowerCase())
+          );
+          if (opt) {
+            el.value = opt.value;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+            autoApplied.push(selItem.label || selItem.selector);
+          } else {
+            selfHealRequired.push({ key: selItem.label || selItem.selector, selector: selItem.selector, reason: 'select_option_miss' });
+          }
+        }
+      }
+      for (const rad of batchPlan?.radios || []) {
+        const group = [...document.querySelectorAll(`input[type="radio"][name="${CSS.escape(rad.name)}"]`)];
+        const hit = group.find((r) => {
+          const lbl = r.closest('label') || (r.id ? document.querySelector(`label[for="${CSS.escape(r.id)}"]`) : null);
+          const txt = (lbl?.innerText || r.value || '').toLowerCase();
+          return rad.labelContains ? txt.includes(String(rad.labelContains).toLowerCase()) : r.value === rad.value;
+        });
+        if (!hit) {
+          selfHealRequired.push({ key: rad.name, reason: 'radio_miss' });
+        } else {
+          (hit.closest('label') || hit).click();
+          autoApplied.push(`radio:${rad.name}`);
+        }
       }
 
       if (pb.consentCheckbox) {
@@ -250,19 +317,31 @@ export async function actOnForm(workspace, ledger, url, { cvPath, plan = null, c
     }
     if (uploaded) execRes.autoApplied.push('cvUpload');
 
+    // 4. Optional non-submit clicks (e.g. cookies, "Continuar") with strict 5s timeout
+    for (const clk of plan?.clicks || []) {
+      const target = clk.selector
+        ? page.locator(clk.selector).first()
+        : page.locator('button, [role="button"], [role="option"]').filter({ hasText: clk.text }).first();
+      await target.click({ timeout: clk.timeoutMs || 5000 }).catch(() => {
+        execRes.selfHealRequired.push({ key: clk.text || clk.selector, reason: 'click_timeout_or_miss' });
+      });
+      await page.waitForTimeout(800);
+    }
+
+    const outcome = detectOutcome(page.url(), await page.evaluate(() => document.body?.innerText || '').catch(() => ''));
     const diff = buildHitlDiff({
       autoApplied: execRes.autoApplied,
       inferred: execRes.inferred,
       openQuestions: plan?.openQuestions || [],
       disclosures: plan?.disclosures || [],
       selfHealRequired: execRes.selfHealRequired,
-      gates: execRes.activeGates,
+      gates: outcome === 'rejected_knockout' ? [...execRes.activeGates, 'rejected_knockout'] : execRes.activeGates,
     });
     recordDriverOutcome(workspace, ats, {
       ok: execRes.selfHealRequired.length === 0,
       deoptCount: execRes.selfHealRequired.length,
     });
-    return { ats, url: page.url(), uploaded, ...diff };
+    return { ats, url: page.url(), outcome, uploaded, ...diff };
   } finally {
     await browser.close();
   }
