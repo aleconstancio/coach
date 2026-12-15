@@ -63,9 +63,10 @@ async function getPage(browser, url) {
   const page = existing || (await ctx.newPage());
   if (!existing && url) {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.waitForTimeout(1500);
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    await page.waitForSelector('input, textarea, select, [contenteditable="true"]', { timeout: 3000 }).catch(() => {});
   }
-  return page;
+  return { page, owned: !existing };
 }
 
 /**
@@ -73,8 +74,10 @@ async function getPage(browser, url) {
  */
 export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
   const browser = await connectCdp(cdpUrl);
+  let page;
+  let owned = false;
   try {
-    const page = await getPage(browser, url);
+    ({ page, owned } = await getPage(browser, url));
     let axTree = [];
     if (page.accessibility?.snapshot) {
       const rawAx = await page.accessibility.snapshot({ interestingOnly: true }).catch(() => null);
@@ -118,7 +121,7 @@ export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
           text: (b.innerText || b.value || '').replace(/\s+/g, ' ').trim().slice(0, 50),
           disabled: Boolean(b.disabled),
         }));
-      return { url: page.url(), title: document.title, gates, controls, buttons };
+      return { url: location.href, title: document.title, gates, controls, buttons };
     });
 
     if (screenshotPath) {
@@ -134,6 +137,7 @@ export async function inspectForm(url, { cdpUrl, screenshotPath } = {}) {
 
     return { ats: detectAts(snap.url), gateState, axTree, ...snap, screenshotPath: screenshotPath || null };
   } finally {
+    if (owned && page) await page.close().catch(() => {});
     await browser.close();
   }
 }
@@ -150,7 +154,7 @@ export async function actOnForm(workspace, ledger, url, { cvPath, plan = null, c
   const playbook = loadPlaybook(workspace, ats);
   const browser = await connectCdp(cdpUrl);
   try {
-    const page = await getPage(browser, url);
+    const { page } = await getPage(browser, url);
     const execRes = await page.evaluate(({ c, pb, batchPlan }) => {
       const autoApplied = [];
       const inferred = [];
