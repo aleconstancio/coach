@@ -130,7 +130,7 @@ export function renderCvHtml(ledger, { trackId, titleOverride, summaryOverride, 
   ${expHtml ? `<section><h2>${lbl.experience}</h2>${expHtml}</section>` : ''}
   ${projHtml ? `<section><h2>${lbl.projects}</h2><ul class="compact-list">${projHtml}</ul></section>` : ''}
   ${eduHtml ? `<section><h2>${lbl.education}</h2><ul class="compact-list">${eduHtml}</ul></section>` : ''}
-  ${skillHtml ? `<section><h2>${lbl.skills}</h2><ul class="compact-list">${skillHtml}</ul></section>` : ''}
+  ${skillHtml ? `<section><h2>${esc(lbl.skills)}</h2><ul class="compact-list">${skillHtml}</ul></section>` : ''}
 </body>
 </html>`;
 }
