@@ -275,6 +275,11 @@ test('detectOutcome catches /reproved knockout, ats-jobbol routes, and importCar
   );
   assert.equal(routeDriver('https://www.jobbol.com.br/candidatura/230618/2163').ats, 'jobbol');
 
+  const ledger = makeSyntheticLedger();
+  ledger.sectionLabels = { skills: 'Competências & Didática' };
+  const customHtml = renderCvHtml(ledger, { trackId: 'data' });
+  assert.match(customHtml, /Competências &amp; Didática/);
+
   const dir = mkdtempSync(join(tmpdir(), 'coach-datecol-'));
   try {
     const appsMd = join(dir, 'applications.md');

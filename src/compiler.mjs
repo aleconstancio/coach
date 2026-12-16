@@ -82,7 +82,7 @@ export function renderCvHtml(ledger, { trackId, titleOverride, summaryOverride, 
   if (!track) throw new Error('No CV track available in ledger');
 
   const lang = track.lang === 'en' ? 'en' : 'pt';
-  const lbl = LABELS[lang];
+  const lbl = { ...LABELS[lang], ...(ledger.sectionLabels || {}) };
   const c = ledger.candidate;
   const headline = titleOverride || track.headline;
   const summary = summaryOverride || track.summary;
