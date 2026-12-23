@@ -95,12 +95,44 @@ test('scoreJob separates strongMatches, transferableGaps, and hardBlockers', () 
   assert.equal(good.decision, 'Apply');
   assert.ok(good.strongMatches.includes('postgresql'));
   assert.ok(good.transferableGaps.includes('databricks'));
+  assert.deepEqual(good.scamSignals, []);
 
   const blocked = scoreJob(ledger, 'Experiência obrigatória em C# .NET e presencial only', {
     title: 'Backend C#',
   });
   assert.equal(blocked.decision, 'Skip');
   assert.ok(blocked.hardBlockers.includes('c#/.net mandatory'));
+});
+
+test('score antifraude: scam signals force Skip even with a high score, clean JD stays Apply', () => {
+  const ledger = makeSyntheticLedger();
+  const scam = scoreJob(
+    ledger,
+    'Vaga Python, SQL, PostgreSQL e Airflow. Pague taxa de inscrição de R$ 199 para se candidatar. Envie seus dados bancários e contato somente pelo WhatsApp.',
+    { title: 'Data Engineer' }
+  );
+  assert.ok(scam.score >= 3.8);
+  assert.equal(scam.decision, 'Skip');
+  assert.ok(scam.scamSignals.includes('cobranca_taxa'));
+  assert.ok(scam.scamSignals.includes('dados_sensiveis'));
+  assert.ok(scam.scamSignals.includes('contato_apenas_mensageria'));
+
+  const courseScam = scoreJob(
+    ledger,
+    'Vaga Python, SQL e PostgreSQL. É obrigatório adquirir curso pago antes da contratação.',
+    { title: 'Data Engineer' }
+  );
+  assert.ok(courseScam.score >= 3.0);
+  assert.equal(courseScam.decision, 'Skip');
+  assert.ok(courseScam.scamSignals.includes('curso_pago_obrigatorio'));
+
+  const clean = scoreJob(
+    ledger,
+    'Buscamos pessoa com Python, SQL, PostgreSQL e Airflow para construir pipelines. Sem taxa de inscrição. Diferencial: Databricks.',
+    { title: 'Data Engineer' }
+  );
+  assert.deepEqual(clean.scamSignals, []);
+  assert.equal(clean.decision, 'Apply');
 });
 
 test('store requires submission evidence for Applied and exports markdown', () => {
@@ -133,7 +165,8 @@ test('compiler renders dynamic links and builds strict 1-page PDF', () => {
     const ledger = makeSyntheticLedger();
     const html = renderCvHtml(ledger, { trackId: 'data' });
     assert.match(html, /href="https:\/\/adalovelace\.example\.org"/);
-    assert.doesNotMatch(html, /Alexandre Constancio/);
+    assert.match(html, /Ada Lovelace/);
+    assert.doesNotMatch(html, /undefined|\[object Object\]/);
 
     const built = buildCvPdf(dir, ledger, { trackId: 'data' });
     assert.equal(built.pages, 1);
