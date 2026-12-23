@@ -1,20 +1,39 @@
 {
   "name": "@aleconstancio/coach",
   "version": "0.1.0",
-  "description": "Standalone end-to-end agentic career operating engine: Candidate Ledger, v3 CV compiler, honest job scoring, semantic CDP browser protocol, and interview copilot.",
+  "description": "COACH — local honest job-application engine: Candidate Ledger, 1-page CV compiler, honest scoring, semantic CDP browser protocol, and interview debrief.",
   "type": "module",
   "license": "MIT",
   "bin": {
-    "coach": "./bin/coach.mjs"
+    "coach": "./bin/coach.mjs",
+    "coach-browser": "./bin/coach-browser"
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "verify": "for f in bin/*.mjs src/*.mjs tests/*.mjs; do node --check \"$f\"; done && node --test tests/*.test.mjs"
+    "skills": "bash scripts/skills-check.sh",
+    "skills-test": "bash scripts/skills-check.sh --self-test",
+    "verify": "for f in bin/*.mjs src/*.mjs tests/*.mjs; do node --check \"$f\"; done && node --test tests/*.test.mjs && bash scripts/skills-check.sh && bash scripts/skills-check.sh --self-test"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "playwright-core": "^1.66.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aleconstancio/coach.git"
+  },
+  "homepage": "https://github.com/aleconstancio/coach#readme",
+  "bugs": {
+    "url": "https://github.com/aleconstancio/coach/issues"
+  },
+  "keywords": [
+    "jobs",
+    "applications",
+    "job-search",
+    "ats",
+    "cdp",
+    "agent"
+  ]
 }

@@ -1,8 +1,14 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-verify:
+verify: skills skills-test
     for f in bin/*.mjs src/*.mjs tests/*.mjs; do node --check "$f"; done
     node --test tests/*.test.mjs
+
+skills:
+    bash scripts/skills-check.sh
+
+skills-test:
+    bash scripts/skills-check.sh --self-test
 
 test:
     node --test tests/*.test.mjs

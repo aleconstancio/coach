@@ -8,13 +8,14 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
+      chromiumPath = pkgs.lib.makeBinPath [ pkgs.chromium ];
     in
     {
       packages.${system}.default = pkgs.buildNpmPackage {
         pname = "coach";
         version = "0.1.0";
         src = ./.;
-        npmDepsHash = "sha256-U1hVFenTkFIcg6Pscu7dWnKKI58kVZ0+ULpZFzvqgJE=";
+        npmDepsHash = "sha256-7PWil+MLMld1cpH+bzw1FptRBbjmj2nGqw+gio+Q9vA=";
         dontNpmBuild = true;
         nativeBuildInputs = [ pkgs.makeWrapper ];
 
@@ -25,10 +26,23 @@
           cp -r skills/* $out/share/coach/
           chmod +x $out/lib/coach/bin/coach.mjs $out/lib/coach/bin/coach-browser
           makeWrapper ${pkgs.nodejs}/bin/node $out/bin/coach \
-            --add-flags "$out/lib/coach/bin/coach.mjs"
-          ln -s $out/lib/coach/bin/coach-browser $out/bin/coach-browser
+            --add-flags "$out/lib/coach/bin/coach.mjs" \
+            --prefix PATH : ${chromiumPath}
+          makeWrapper ${pkgs.bash}/bin/bash $out/bin/coach-browser \
+            --add-flags "$out/lib/coach/bin/coach-browser" \
+            --prefix PATH : ${chromiumPath}
           runHook postInstall
         '';
+      };
+
+      devShells.${system}.default = pkgs.mkShell {
+        packages = [
+          pkgs.nodejs_22
+          pkgs.just
+          pkgs.chromium
+          pkgs.git
+          pkgs.bash
+        ];
       };
     };
 }
