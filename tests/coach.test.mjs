@@ -844,12 +844,25 @@ async function startChromiumCdp() {
         `--user-data-dir=${profile}`,
         'about:blank',
       ],
-      { stdio: 'ignore' }
+      { stdio: 'ignore', detached: true }
     );
   } catch {
     rmSync(profile, { recursive: true, force: true });
     return null;
   }
+  const killTree = () => {
+    try {
+      process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      try { child.kill('SIGKILL'); } catch {}
+    }
+  };
+  const waitExit = () =>
+    new Promise((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) return resolve();
+      child.once('exit', resolve);
+      setTimeout(resolve, 3000);
+    });
   let ready = false;
   for (let i = 0; i < 100; i++) {
     if (child.exitCode !== null) break;
@@ -865,15 +878,21 @@ async function startChromiumCdp() {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   if (!ready) {
-    child.kill();
+    killTree();
+    await waitExit();
     rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     return null;
   }
   return {
     cdpUrl: `http://127.0.0.1:${port}`,
-    cleanup() {
-      child.kill();
-      rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    async cleanup() {
+      killTree();
+      await waitExit();
+      try {
+        rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      } catch {
+        // Chromium may still be flushing its temp profile after exit; /tmp is disposable.
+      }
     },
   };
 }
@@ -949,7 +968,7 @@ test('CDP integration: inspect AXTree, gate abort, sensitive PII handoff, and su
     assert.ok(open.some((q) => q.reason === 'submit_requires_human'));
     assert.equal(acted.pausedBeforeSubmit, true);
   } finally {
-    cdp.cleanup();
+    await cdp.cleanup();
     rmSync(ws, { recursive: true, force: true });
   }
 });
