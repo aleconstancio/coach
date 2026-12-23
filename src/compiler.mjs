@@ -1,8 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { resolveWorkspace } from './ledger.mjs';
+import { delimiter, join } from 'node:path';
+import { findTerms } from './text.mjs';
+import { publicCorpus, resolveWorkspace } from './ledger.mjs';
+
+const require = createRequire(import.meta.url);
 
 const CSS = `
 @page { size: A4; margin: 10mm 13.5mm 10mm 13.5mm; }
@@ -77,6 +81,49 @@ const LABELS = {
   },
 };
 
+function canExecute(path) {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve Chromium from env override, PATH commands, or playwright-core cache.
+ */
+export function resolveChromiumExecutable(env = process.env, { allowPlaywright = true } = {}) {
+  for (const candidate of [env.COACH_CHROMIUM, env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH].filter(Boolean)) {
+    if (canExecute(candidate)) return candidate;
+    throw new Error(
+      `Chromium executable from environment is missing or not executable: ${candidate}. ` +
+        'Install Chromium or set COACH_CHROMIUM / PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH to a valid binary.'
+    );
+  }
+  const pathDirs = String(env.PATH || '').split(delimiter).filter(Boolean);
+  for (const name of ['chromium', 'google-chrome', 'google-chrome-stable', 'chromium-browser']) {
+    for (const dir of pathDirs) {
+      const candidate = join(dir, name);
+      if (canExecute(candidate)) return candidate;
+    }
+  }
+  if (allowPlaywright) {
+    try {
+      const playwright = require('playwright-core');
+      const chromium = playwright.chromium || playwright.default?.chromium;
+      const candidate = chromium?.executablePath?.();
+      if (candidate && canExecute(candidate)) return candidate;
+    } catch {
+      // Fall through to the clear error below.
+    }
+  }
+  throw new Error(
+    'Chromium executable not found. Install Chromium (or run "npx playwright-core install chromium") ' +
+      'or set COACH_CHROMIUM / PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.'
+  );
+}
+
 export function renderCvHtml(ledger, { trackId, titleOverride, summaryOverride, competenciesOverride } = {}) {
   const track = (ledger.tracks || []).find((t) => t.id === trackId) || ledger.tracks?.[0];
   if (!track) throw new Error('No CV track available in ledger');
@@ -125,14 +172,29 @@ export function renderCvHtml(ledger, { trackId, titleOverride, summaryOverride, 
     <p class="role">${esc(headline)}</p>
     <p class="meta">${linkify(metaParts.join(' · '), c)}</p>
   </header>
-  <section><h2>${lbl.summary}</h2><p>${linkify(summary, c)}</p></section>
-  ${competencies.length ? `<section><h2>${lbl.competencies}</h2><ul class="comp-row">${competencies.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
-  ${expHtml ? `<section><h2>${lbl.experience}</h2>${expHtml}</section>` : ''}
-  ${projHtml ? `<section><h2>${lbl.projects}</h2><ul class="compact-list">${projHtml}</ul></section>` : ''}
-  ${eduHtml ? `<section><h2>${lbl.education}</h2><ul class="compact-list">${eduHtml}</ul></section>` : ''}
+  <section><h2>${esc(lbl.summary)}</h2><p>${linkify(summary, c)}</p></section>
+  ${competencies.length ? `<section><h2>${esc(lbl.competencies)}</h2><ul class="comp-row">${competencies.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+  ${expHtml ? `<section><h2>${esc(lbl.experience)}</h2>${expHtml}</section>` : ''}
+  ${projHtml ? `<section><h2>${esc(lbl.projects)}</h2><ul class="compact-list">${projHtml}</ul></section>` : ''}
+  ${eduHtml ? `<section><h2>${esc(lbl.education)}</h2><ul class="compact-list">${eduHtml}</ul></section>` : ''}
   ${skillHtml ? `<section><h2>${esc(lbl.skills)}</h2><ul class="compact-list">${skillHtml}</ul></section>` : ''}
 </body>
 </html>`;
+}
+
+/**
+ * Extract visible text from generated HTML without CSS/script/tag noise.
+ */
+export function extractVisibleText(html) {
+  return String(html || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
 }
 
 /**
@@ -141,12 +203,11 @@ export function renderCvHtml(ledger, { trackId, titleOverride, summaryOverride, 
  */
 export function buildCvPdf(workspace, ledger, { trackId, outFile, titleOverride, summaryOverride, competenciesOverride } = {}) {
   const html = renderCvHtml(ledger, { trackId, titleOverride, summaryOverride, competenciesOverride });
-  const never = (ledger.capabilities?.neverClaim || []).map((s) => s.toLowerCase()).filter(Boolean);
-  const lowHtml = html.toLowerCase();
-  for (const term of never) {
-    if (lowHtml.includes(term)) {
-      throw new Error(`Refusing to compile CV: neverClaim term "${term}" detected in output.`);
-    }
+  const never = (ledger.capabilities?.neverClaim || []).filter((s) => typeof s === 'string' && s.trim());
+  const visibleText = extractVisibleText(html);
+  const checkedText = `${visibleText}\n${publicCorpus(ledger)}`;
+  for (const term of findTerms(checkedText, never)) {
+    throw new Error(`Refusing to compile CV: neverClaim term "${term}" detected in output.`);
   }
 
   const ws = resolveWorkspace(workspace);
@@ -154,14 +215,15 @@ export function buildCvPdf(workspace, ledger, { trackId, outFile, titleOverride,
   mkdirSync(outDir, { recursive: true });
   const safeName = (ledger.candidate?.name || 'Candidate').replace(/[^A-Za-z0-9]+/g, '');
   const pdfPath = outFile || join(outDir, `${safeName}_${trackId || 'default'}.pdf`);
+  const chromium = resolveChromiumExecutable();
 
   const tmp = mkdtempSync(join(tmpdir(), 'coach-cv-'));
   const htmlPath = join(tmp, 'cv.html');
   try {
     writeFileSync(htmlPath, html, 'utf8');
     execFileSync(
-      'chromium',
-      ['--headless', '--disable-gpu', '--no-sandbox', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, `file://${htmlPath}`],
+      chromium,
+      ['--headless', '--disable-gpu', '--disable-javascript', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, `file://${htmlPath}`],
       { stdio: 'pipe' }
     );
     const pdfRaw = readFileSync(pdfPath, 'latin1');
@@ -177,30 +239,58 @@ export function buildCvPdf(workspace, ledger, { trackId, outFile, titleOverride,
   }
 }
 
+const strings = (arr) => (Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : []);
+
 /**
- * Export a PII-safe public snapshot for portfolio/site-CV consumers (e.g. forge).
- * Omits phone, email, and any runtime vault secrets.
+ * Export a PII-safe public snapshot for portfolio/site-CV consumers.
+ * Uses explicit field whitelists; never spreads ledger objects, omits
+ * phone/email/answers and unknown fields.
  */
 export function exportPublicSnapshot(workspace, ledger) {
   const ws = resolveWorkspace(workspace);
   const outDir = join(ws, 'cv', 'compiled');
   mkdirSync(outDir, { recursive: true });
+  const c = ledger.candidate || {};
   const snapshot = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
     candidate: {
-      name: ledger.candidate?.name,
-      location: ledger.candidate?.location,
-      website: ledger.candidate?.website,
-      linkedin: ledger.candidate?.linkedin,
-      github: ledger.candidate?.github,
-      yearsOfExperience: ledger.candidate?.yearsOfExperience,
+      name: c.name,
+      location: c.location,
+      website: c.website,
+      linkedin: c.linkedin,
+      github: c.github,
+      yearsOfExperience: c.yearsOfExperience,
     },
-    tracks: ledger.tracks || [],
-    experience: ledger.experience || [],
-    projects: ledger.projects || [],
-    education: ledger.education || [],
-    skillGroups: ledger.skillGroups || [],
+    tracks: (ledger.tracks || []).map((t) => ({
+      id: t.id,
+      lang: t.lang,
+      headline: t.headline,
+      summary: t.summary,
+      competencies: strings(t.competencies),
+    })),
+    experience: (ledger.experience || []).map((e) => ({
+      company: e.company,
+      role: e.role,
+      location: e.location,
+      dates: e.dates,
+      bullets: strings(e.bullets),
+      ...(e.subrole !== undefined ? { subrole: e.subrole } : {}),
+    })),
+    projects: (ledger.projects || []).map((p) => ({
+      name: p.name,
+      tech: p.tech,
+      description: p.description,
+    })),
+    education: (ledger.education || []).map((ed) => ({
+      title: ed.title,
+      org: ed.org,
+      year: ed.year,
+    })),
+    skillGroups: (ledger.skillGroups || []).map((g) => ({
+      category: g.category,
+      items: g.items,
+    })),
   };
   const outPath = join(outDir, 'public-snapshot.json');
   writeFileSync(outPath, JSON.stringify(snapshot, null, 2) + '\n', 'utf8');

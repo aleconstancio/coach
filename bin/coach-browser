@@ -3,7 +3,11 @@ set -euo pipefail
 
 PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/coach-browser"
 PORT="${COACH_CDP_PORT:-9222}"
+# Dedicated profile for job applications. With --password-store=basic, cookies and
+# logins are stored on disk inside this profile (plain, no system keyring); use a
+# disposable profile and clean it when no longer needed. Keep the directory private.
 mkdir -p "$PROFILE"
+chmod 700 "$PROFILE" 2>/dev/null || true
 
 BIN="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
 if [ -z "$BIN" ]; then

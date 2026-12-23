@@ -1,6 +1,7 @@
 ---
 name: ats-gupy
 description: Gupy ATS driver (Brazil). Profile-first portal with multi-step screening, radio groups, and immediate /reproved knockout detection.
+license: MIT
 ---
 
 # Gupy Driver

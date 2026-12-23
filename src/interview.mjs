@@ -41,8 +41,8 @@ export function buildInterviewPrep(ledger, { company = '', role = '', jdText = '
 }
 
 /**
- * Record post-interview learnings and emit concrete Ledger update suggestions
- * (closing Loop 4 back into Loop 0).
+ * Record post-interview learnings and emit proposed Ledger update suggestions
+ * for the human/agent to apply. This never mutates coach-ledger.json directly.
  */
 export function recordDebrief(workspace, { company, role, outcome = 'pending', questions = [], gapsFound = [] }) {
   const ledgerSuggestions = gapsFound.map((g) => ({

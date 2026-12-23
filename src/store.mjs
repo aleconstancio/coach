@@ -37,41 +37,53 @@ export function listApplications(workspace) {
 }
 
 /**
- * Upsert an application record. Enforces non-empty submission evidence when
- * transitioning to Applied so agents cannot record unverified submissions.
+ * Upsert an application record. Partial updates preserve existing fields.
+ * Enforces non-empty submission evidence when transitioning to Applied so
+ * agents cannot record unverified submissions. Existing evidence counts only
+ * when no new evidence is supplied.
  */
-export function upsertApplication(workspace, entry) {
-  const status = entry.status || 'Evaluated';
-  if (!STATES.includes(status)) {
-    throw new Error(`Invalid status "${status}". Expected one of: ${STATES.join(', ')}`);
-  }
-  if (status === 'Applied' && !(entry.evidence && String(entry.evidence).trim())) {
-    throw new Error('Cannot set status=Applied without confirmation evidence (--evidence).');
-  }
+export function upsertApplication(workspace, entry = {}) {
   const file = join(stateDir(workspace), 'applications.jsonl');
   const rows = readJsonl(file);
   const now = new Date().toISOString().slice(0, 10);
   const idx = rows.findIndex(
-    (r) => (entry.id && r.id === entry.id) || (r.company === entry.company && r.role === entry.role)
+    (r) =>
+      (entry.id !== undefined && r.id === entry.id) ||
+      (entry.company !== undefined && entry.role !== undefined && r.company === entry.company && r.role === entry.role)
   );
+  const existing = idx >= 0 ? rows[idx] : null;
 
-  if (idx >= 0) {
-    rows[idx] = { ...rows[idx], ...entry, updatedAt: now };
+  const status = entry.status !== undefined ? entry.status : existing?.status || 'Evaluated';
+  if (!STATES.includes(status)) {
+    throw new Error(`Invalid status "${status}". Expected one of: ${STATES.join(', ')}`);
+  }
+  const evidence = entry.evidence !== undefined ? entry.evidence : existing?.evidence || '';
+  if (status === 'Applied' && !(typeof evidence === 'string' && evidence.trim())) {
+    throw new Error('Cannot set status=Applied without confirmation evidence (--evidence).');
+  }
+
+  if (existing) {
+    const patch = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (value !== undefined) patch[key] = value;
+    }
+    patch.status = status;
+    rows[idx] = { ...existing, ...patch, updatedAt: now };
     writeJsonl(file, rows);
     return { action: 'updated', record: rows[idx] };
   }
 
   const nextId = rows.reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
   const record = {
-    id: nextId,
+    id: entry.id !== undefined ? entry.id : nextId,
     company: entry.company,
     role: entry.role,
-    url: entry.url || '',
-    channel: entry.channel || 'generic',
-    track: entry.track || 'default',
+    url: entry.url ?? '',
+    channel: entry.channel ?? 'generic',
+    track: entry.track ?? 'default',
     score: entry.score ?? null,
     status,
-    evidence: entry.evidence || '',
+    evidence,
     createdAt: now,
     updatedAt: now,
   };
@@ -109,8 +121,9 @@ export function exportMarkdownSummary(workspace) {
 }
 
 /**
- * Import legacy career-ops applications.md rows into .coach/applications.jsonl.
- * Idempotent by (id) or (company, role).
+ * Import legacy applications.md rows into .coach/applications.jsonl.
+ * Idempotent by (id) or (company, role). Legacy Applied rows are downgraded
+ * to Evaluated because no verifiable confirmation evidence exists.
  */
 export function importCareerOps(workspace, appsMdPath) {
   const raw = readFileSync(appsMdPath, 'utf8');
@@ -135,6 +148,7 @@ export function importCareerOps(workspace, appsMdPath) {
     const status = hasScoreFirst ? colB : colA;
     const score = hasScoreFirst ? (Number.isNaN(rawScore) ? null : rawScore) : (Number.isNaN(Number(colB)) ? null : Number(colB));
     const normalizedStatus = STATES.includes(status) ? status : 'Evaluated';
+    const safeStatus = normalizedStatus === 'Applied' ? 'Evaluated' : normalizedStatus;
     const key = `${id}::${company}::${role}`;
     if (seen.has(key) || !company || !role) continue;
 
@@ -146,8 +160,8 @@ export function importCareerOps(workspace, appsMdPath) {
       channel: 'career-ops-import',
       track: 'default',
       score,
-      status: normalizedStatus,
-      evidence: normalizedStatus === 'Applied' ? 'Imported from career-ops applications.md' : '',
+      status: safeStatus,
+      evidence: '',
       createdAt: new Date().toISOString().slice(0, 10),
       updatedAt: new Date().toISOString().slice(0, 10),
     });

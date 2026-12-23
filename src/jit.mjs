@@ -16,6 +16,16 @@ const INTERACTIVE_ROLES = new Set([
   'switch',
 ]);
 
+function safePathSegment(value, label) {
+  const raw = String(value ?? '').trim();
+  if (!raw || raw === '.' || raw === '..' || raw.includes('..') || /[\\/]/.test(raw)) {
+    throw new Error(`Invalid ${label}: "${raw}"`);
+  }
+  const clean = raw.replace(/[^a-zA-Z0-9._-]+/g, '-');
+  if (!clean || clean === '.' || clean === '..') throw new Error(`Invalid ${label}: "${raw}"`);
+  return clean;
+}
+
 /**
  * Layer-1 Perception: prune Chromium's Accessibility Tree down to interactive
  * form controls and headings so agents save ~80% tokens vs raw HTML/screenshots.
@@ -39,8 +49,9 @@ export function pruneAxTree(node, maxNodes = 60) {
 }
 
 export function loadPlaybook(workspace, ats) {
-  const base = { ...(loadDriverBundle(ats).selectors || {}) };
-  const file = join(resolveWorkspace(workspace), '.coach', 'playbooks', `${ats}.json`);
+  const safeAts = safePathSegment(ats, 'ats');
+  const base = { ...(loadDriverBundle(safeAts).selectors || {}) };
+  const file = join(resolveWorkspace(workspace), '.coach', 'playbooks', `${safeAts}.json`);
   if (!existsSync(file)) return base;
   try {
     const custom = JSON.parse(readFileSync(file, 'utf8'));
@@ -51,12 +62,13 @@ export function loadPlaybook(workspace, ats) {
 }
 
 export function savePlaybook(workspace, ats, mappings) {
+  const safeAts = safePathSegment(ats, 'ats');
   const dir = join(resolveWorkspace(workspace), '.coach', 'playbooks');
   mkdirSync(dir, { recursive: true });
-  const merged = { ...loadPlaybook(workspace, ats), ...mappings };
-  const file = join(dir, `${ats}.json`);
+  const merged = { ...loadPlaybook(workspace, safeAts), ...mappings };
+  const file = join(dir, `${safeAts}.json`);
   writeFileSync(file, JSON.stringify(merged, null, 2) + '\n', 'utf8');
-  return { ats, file, mappings: merged };
+  return { ats: safeAts, file, mappings: merged };
 }
 
 /**
@@ -90,8 +102,18 @@ export function listCheckpoints(workspace) {
 /**
  * Anti-fatigue HITL Diff: separates routine objective fills from items
  * requiring human eyes (inferred answers, open questions, disclosures, deopts).
+ * `pausedBeforeSubmit` is true only when a submit-like control/click was
+ * detected or blocked; it is not a blanket flag for every diff.
  */
-export function buildHitlDiff({ autoApplied = [], inferred = [], openQuestions = [], disclosures = [], selfHealRequired = [], gates = [] }) {
+export function buildHitlDiff({
+  autoApplied = [],
+  inferred = [],
+  openQuestions = [],
+  disclosures = [],
+  selfHealRequired = [],
+  gates = [],
+  submitBlocked = false,
+}) {
   return {
     autoAppliedCount: autoApplied.length,
     autoAppliedKeys: autoApplied,
@@ -103,6 +125,6 @@ export function buildHitlDiff({ autoApplied = [], inferred = [], openQuestions =
     },
     needsHumanAttention: inferred.length + openQuestions.length + disclosures.length + selfHealRequired.length + gates.length > 0,
     gates,
-    pausedBeforeSubmit: true,
+    pausedBeforeSubmit: Boolean(submitBlocked),
   };
 }

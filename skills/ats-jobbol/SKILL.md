@@ -1,6 +1,7 @@
 ---
 name: ats-jobbol
 description: Jobbol ATS driver (Brazil). Handles cookie banner blocker, hidden #localCidade input, and existing-account email magic link gate.
+license: MIT
 ---
 
 # Jobbol Driver

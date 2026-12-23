@@ -12,12 +12,38 @@ import { actOnForm, detectAts, inspectForm, manageSession } from '../src/browser
 const args = process.argv.slice(2);
 const cmd = args[0];
 
+const HELP = `COACH CLI — comandos:
+  init            Cria coach-ledger.json no workspace
+  validate        Valida schema, PII e neverClaim do ledger
+  build           Compila CV de 1 página e snapshot público
+  score           Pontua uma vaga contra o ledger
+  track           list | upsert (campos parciais preservados)
+  export-md       Exporta resumo markdown do funil
+  import-career-ops  Importa applications.md legado
+  session         save | restore (cookies locais, modo 0600)
+  detect          Detecta ATS pela URL
+  route           Roteia URL para driver/ATS
+  driver          Mostra bundle do driver ATS
+  telemetry       Mostra telemetria de drivers
+  inspect         Inspeciona formulário via CDP
+  act             Executa plano em lote via CDP
+  playbook        show | save playbooks por ATS
+  checkpoint      list | show | save checkpoints HITL
+  prep            Gera roteiro pré-entrevista
+  debrief         Registra debrief e sugestões de ledger
+  help            Mostra esta ajuda (também --help / -h)`;
+
 function flag(name, fallback = '') {
   const i = args.indexOf(`--${name}`);
   return i > -1 && i + 1 < args.length ? args[i + 1] : fallback;
 }
 function hasFlag(name) {
   return args.includes(`--${name}`);
+}
+
+if (cmd === 'help' || hasFlag('help') || cmd === '-h' || cmd === '--help') {
+  console.log(HELP);
+  process.exit(0);
 }
 
 const ws = resolveWorkspace(flag('workspace', ''));
@@ -63,16 +89,19 @@ async function main() {
         return;
       }
       if (sub === 'upsert') {
-        const res = upsertApplication(ws, {
-          company: flag('company'),
-          role: flag('role'),
-          status: flag('status', 'Evaluated'),
-          url: flag('url'),
-          channel: flag('channel', 'generic'),
-          track: flag('track', 'default'),
-          score: flag('score') ? Number(flag('score')) : null,
-          evidence: flag('evidence', ''),
-        });
+        const payload = {};
+        if (hasFlag('company')) payload.company = flag('company');
+        if (hasFlag('role')) payload.role = flag('role');
+        if (hasFlag('status')) payload.status = flag('status');
+        if (hasFlag('url')) payload.url = flag('url');
+        if (hasFlag('channel')) payload.channel = flag('channel');
+        if (hasFlag('track')) payload.track = flag('track');
+        if (hasFlag('score')) {
+          const raw = flag('score', '');
+          payload.score = raw === '' ? null : Number(raw);
+        }
+        if (hasFlag('evidence')) payload.evidence = flag('evidence');
+        const res = upsertApplication(ws, payload);
         console.log(JSON.stringify(res, null, 2));
         return;
       }
@@ -188,8 +217,12 @@ async function main() {
       return;
     }
     default: {
-      console.log('COACH CLI — commands: init | validate | build | score | track | export-md | detect | inspect | act | prep | debrief');
-      process.exit(cmd ? 2 : 0);
+      if (!cmd) {
+        console.log(HELP);
+        process.exit(0);
+      }
+      console.error(`Unknown command: ${cmd}\n\n${HELP}`);
+      process.exit(2);
     }
   }
 }

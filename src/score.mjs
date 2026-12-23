@@ -1,3 +1,5 @@
+import { findTerms, termMatches } from './text.mjs';
+
 /**
  * Honest job-description scorer against a Candidate Ledger.
  * Separates hard blockers, strong matches, and transferable gaps without
@@ -10,14 +12,14 @@ const HARD_BLOCKER_PATTERNS = [
   { key: 'java/spring mandatory', re: /\b(java|spring\s*boot)\b.{0,40}(obrigat|required|must|sólida|experiência)|(obrigat|required|must|sólida|experiência).{0,40}\b(java|spring\s*boot)\b/i },
 ];
 
-/**
- * Conservative scam patterns. Each hit is only a signal for human-aware Skip,
- * never a substitute for reading the job description.
- */
+const NEGATION_PREFIX = /(?<![\p{L}\p{N}_])(?:sem|isent[ao](?:\s+de)?|isen[cç][aã]o\s+de|n[aã]o\s+h[aá]|n[aã]o\s+cobramos|n[aã]o\s+cobra|nunca|jamais)(?![\p{L}\p{N}_])(?:(?!\b(?:pague|pagar|envie|informe|solicite|clique|acesse)\b)[^.,;:!?\n]){0,30}$/iu;
+
+const COLLECTION_ACTION = /\b(?:informe|informar|envie|enviar|forne[cç]a|fornecer|solicitamos|solicitar|pedimos|pe[cç]a|obrigat[oó]ri[ao]|necess[aá]ri[ao]|confirme|digite|compartilhe|passe|preencha|required|provide|send|share|enter)\b|para\s+(?:se\s+candidatar|continuar|participar|concluir)/i;
+
 const SCAM_PATTERNS = [
   {
     key: 'cobranca_taxa',
-    re: /\b(?:taxa|tarifa|custo|valor)\s+(?:de\s+|para\s+)?(?:inscri[cç][aã]o|cadastro|admiss[aã]o|participa[cç][aã]o|candidatura)\b|\b(?:pague|pagar|pagamento)\b[^.\n]{0,40}\b(?:para|pra)\s+(?:se\s+)?(?:candidatar|participar|inscrever)\b|\b(?:registration|application)\s+fee\b/gi,
+    re: /\b(?:taxa|tarifa|custo|valor)\s+(?:de\s+|para\s+)?(?:inscri[cç][aã]o|cadastro|admiss[aã]o|participa[cç][aã]o|candidatura)\b|\b(?:cobran[cç]a|pagamento)\s+de\s+taxa\b|\b(?:pague|pagar)\b[^.\n]{0,40}\b(?:para|pra)\s+(?:se\s+)?(?:candidatar|participar|inscrever)\b|\b(?:registration|application)\s+fee\b/gi,
     negatable: true,
   },
   {
@@ -27,8 +29,9 @@ const SCAM_PATTERNS = [
   },
   {
     key: 'dados_sensiveis',
-    re: /\b(?:dados|informa[cç][oõ]es)\s+banc[aá]ri[oa]s?\b|\b(?:senha|password)\b[^.\n]{0,25}\b(?:banc|cart[aã]o|conta|login|e-?mail)\b|\b(?:envie|informe|digite|compartilhe|passe)\b[^.\n]{0,25}\b(?:sua\s+)?senha\b|\b(?:cart[aã]o\s+de\s+cr[eé]dito|chave\s+pix|dados\s+do\s+cart[aã]o)\b[^.\n]{0,45}\b(?:candidat|inscri[cç]|vaga|taxa|pagamento)\b/gi,
+    re: /\b(?:senha|password|dados\s+banc[aá]ri[oa]s|cart[aã]o\s+de\s+cr[eé]dito|dados\s+do\s+cart[aã]o|chave\s+pix)\b/gi,
     negatable: true,
+    requiresAction: true,
   },
   {
     key: 'contato_apenas_mensageria',
@@ -37,23 +40,51 @@ const SCAM_PATTERNS = [
   },
 ];
 
-function findScamSignals(text) {
+function clauseBounds(text, index, length) {
+  const startChars = ['.', ',', ';', ':', '\n', '!', '?'];
+  let start = 0;
+  for (const ch of startChars) {
+    const pos = text.lastIndexOf(ch, index - 1);
+    if (pos > start) start = pos + 1;
+  }
+  let end = text.length;
+  for (const ch of startChars) {
+    const pos = text.indexOf(ch, index + length);
+    if (pos >= 0 && pos < end) end = pos;
+  }
+  return { start, end };
+}
+
+function isNegated(text, match, key) {
+  if (key === 'contato_apenas_mensageria') return false;
+  const { start } = clauseBounds(text, match.index, match[0].length);
+  const before = text.slice(start, match.index);
+  if (NEGATION_PREFIX.test(before)) return true;
+  return false;
+}
+
+export function findScamSignals(text) {
   const signals = [];
   for (const pat of SCAM_PATTERNS) {
     const re = new RegExp(pat.re.source, pat.re.flags);
     let m;
     while ((m = re.exec(text))) {
-      const before = text.slice(Math.max(0, m.index - 45), m.index).toLowerCase();
-      const context = `${before} ${m[0].toLowerCase()}`;
-      const negated =
-        pat.negatable &&
-        (/\b(?:sem|isento|isent[ao]|isen[cç][aã]o\s+de|gratuit[ao]|n[aã]o\s+h[aá]|n[aã]o\s+cobramos|nunca|jamais)\b[^.\n]{0,18}$/.test(before) ||
-          /\b(?:gratuit[ao]|sem\s+custo|isento|isen[cç][aã]o|free)\b/.test(context));
-      if (!negated) {
-        if (!signals.includes(pat.key)) signals.push(pat.key);
-        break;
+      const { start, end } = clauseBounds(text, m.index, m[0].length);
+      if (pat.negatable && isNegated(text, m, pat.key)) {
+        if (m.index === re.lastIndex) re.lastIndex++;
+        continue;
       }
-      if (m.index === re.lastIndex) re.lastIndex++;
+      if (pat.requiresAction) {
+        const windowStart = Math.max(start, m.index - 70);
+        const windowEnd = Math.min(end, m.index + m[0].length + 70);
+        const windowText = text.slice(windowStart, windowEnd);
+        if (!COLLECTION_ACTION.test(windowText)) {
+          if (m.index === re.lastIndex) re.lastIndex++;
+          continue;
+        }
+      }
+      if (!signals.includes(pat.key)) signals.push(pat.key);
+      break;
     }
   }
   return signals;
@@ -64,13 +95,13 @@ export function scoreJob(ledger, jdText, { title = '' } = {}) {
   const low = text.toLowerCase();
   const scamSignals = findScamSignals(text);
 
-  const prod = (ledger.capabilities?.production || []).map((s) => s.toLowerCase());
-  const func = (ledger.capabilities?.functional || []).map((s) => s.toLowerCase());
-  const never = (ledger.capabilities?.neverClaim || []).map((s) => s.toLowerCase());
+  const prod = (ledger.capabilities?.production || []).filter((s) => typeof s === 'string').map((s) => s.toLowerCase());
+  const func = (ledger.capabilities?.functional || []).filter((s) => typeof s === 'string').map((s) => s.toLowerCase());
+  const never = (ledger.capabilities?.neverClaim || []).filter((s) => typeof s === 'string').map((s) => s.toLowerCase());
 
-  const strongMatches = prod.filter((skill) => low.includes(skill));
-  const functionalMatches = func.filter((skill) => low.includes(skill));
-  const gapMentions = never.filter((skill) => low.includes(skill));
+  const strongMatches = findTerms(low, prod);
+  const functionalMatches = findTerms(low, func);
+  const gapMentions = findTerms(low, never);
 
   const hardBlockers = [];
   for (const pat of HARD_BLOCKER_PATTERNS) {
@@ -91,8 +122,12 @@ export function scoreJob(ledger, jdText, { title = '' } = {}) {
   let recommendedTrack = tracks[0]?.id || 'default';
   let bestOverlap = -1;
   for (const t of tracks) {
-    const terms = [t.headline, ...(t.competencies || [])].join(' ').toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 2);
-    const overlap = terms.filter((w) => low.includes(w)).length;
+    const terms = [t.headline, ...(t.competencies || [])]
+      .join(' ')
+      .toLowerCase()
+      .split(/[^a-z0-9+#]+/)
+      .filter((w) => w.length > 2);
+    const overlap = terms.filter((w) => termMatches(low, w)).length;
     if (overlap > bestOverlap) {
       bestOverlap = overlap;
       recommendedTrack = t.id;
