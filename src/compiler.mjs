@@ -221,9 +221,11 @@ export function buildCvPdf(workspace, ledger, { trackId, outFile, titleOverride,
   const htmlPath = join(tmp, 'cv.html');
   try {
     writeFileSync(htmlPath, html, 'utf8');
+    // Headless Chromium often has no usable sandbox in CI/containers. The renderer
+    // receives fully escaped HTML with JavaScript disabled, so user data cannot run script.
     execFileSync(
       chromium,
-      ['--headless', '--disable-gpu', '--disable-javascript', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, `file://${htmlPath}`],
+      ['--headless', '--no-sandbox', '--disable-gpu', '--disable-javascript', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, `file://${htmlPath}`],
       { stdio: 'pipe' }
     );
     const pdfRaw = readFileSync(pdfPath, 'latin1');

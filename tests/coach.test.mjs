@@ -836,6 +836,7 @@ async function startChromiumCdp() {
       exe,
       [
         '--headless',
+        '--no-sandbox',
         '--disable-gpu',
         '--no-first-run',
         '--no-default-browser-check',
