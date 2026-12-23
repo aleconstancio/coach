@@ -1,11 +1,21 @@
 ---
 name: coach-cockpit
-description: Conversion-first daily career operating loop: inbox deadlines and active interviews always beat cold volume.
+description: Conversion-first application operating loop: inbox deadlines, active interviews, and funnel hygiene always beat cold volume.
 ---
 
-# COACH — Conversion Cockpit
+# COACH — Cockpit de Conversão
 
-1. **Sync real state first:** check email/inbox invitations and active interview deadlines before opening any job search.
-2. **Protect timed gates:** technical assessments, coding challenges, and recruiter replies take absolute precedence over cold applications.
-3. **Clear overdue follow-ups:** review `.coach/applications.jsonl` (`coach track list`) and follow up on stale active threads.
-4. **Score before applying:** run `coach score --jd <file>` against `coach-ledger.json`; skip roles with `hardBlockers` (`Skip`) and prioritize `Apply` (`>= 3.8`) with warm outreach or clean ATS channels.
+1. **Retornos e prazos antes de busca nova:** comece checando e-mails/respostas ligados a candidaturas, assessments e entrevistas ativas. Prazos e retornos sempre vencem qualquer busca por vagas novas.
+2. **Proteja os gates com prazo:** testes técnicos, desafios de código e respostas de recrutador têm precedência absoluta sobre candidaturas frias.
+3. **Higiene do funil:** `Evaluated` não pode apodrecer — cada item registrado como `Evaluated` precisa ser decidido em até 48h (avança para `Applied` ou vira `Discarded`), ou receber uma justificativa registrada no histórico. `Applied` só existe com evidência de confirmação na tela ou por e-mail; sem evidência, fica pendente e não conta como enviada.
+4. **Sem duplicatas:** antes de pontuar ou aplicar, consulte `coach track list` e compare por URL, empresa+cargo e vaga já descartada. Não repita a mesma candidatura nem reabra um descarte sem motivo novo.
+5. **Score antes de aplicar:** rode `coach score --workspace <dir> --jd <file>` contra `coach-ledger.json`. `Skip` por `hardBlockers` ou `scamSignals` nunca vira candidatura; `Apply` (`>= 3.8`) e `Review` vão para decisão. Sinal de golpe é descarte imediato com aviso.
+6. **Relatório de rodada fixo:** ao terminar cada rodada, entregue exatamente estes blocos, nesta ordem:
+   - **Resumo:** X enviadas | X pendentes | X descartadas | X total acumulado
+   - **Preciso de você:** pendências com link, motivo e prazo (CAPTCHA, 2FA, teste, vídeo, login expirado, pergunta sem resposta)
+   - **Enviadas:** empresa, cargo, nota, link e evidência de confirmação
+   - **Talvez:** itens `Evaluated`/`Review` aguardando decisão ou dúvida explícita
+   - **Descartadas:** motivo objetivo (`hardBlockers`, `scamSignals`, filtro, prazo)
+   - **Retornos:** respostas, assessments, entrevistas e prazos ativos
+   - **Ajuste sugerido:** 1 mudança concreta de filtro, ficha ou abordagem para a próxima rodada
+7. **Rotina e comandos:** responda a `rodar vagas`, `pausar`, `status`, `pendências` e `mudar filtros`. Em `pausar`, interrompa a rodada com segurança e salve checkpoint; em `pendências`, mostre só o que espera decisão humana com link e prazo; em `mudar filtros`, atualize critérios antes da próxima rodada.
