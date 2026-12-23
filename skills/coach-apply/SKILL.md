@@ -22,11 +22,11 @@ description: JIT semantic CDP browser protocol with anti-abuse limits, pending i
 
 - Se algo não puder ser resolvido com segurança — gate humano, login, pergunta obrigatória sem resposta confirmada, dado sensível — registre a vaga como **pendente com link, motivo e prazo** e siga para a próxima. Nunca invente resposta para destravar.
 
-## Loop de respostas aprendidas (`answers[]`)
+## Loop de respostas aprendidas (`answers`)
 
 1. Pergunta obrigatória desconhecida ou dado que não está na ficha: deixe a vaga pendente, com link e motivo.
 2. Pergunte ao humano no bloco "Preciso de você" do relatório.
-3. Com a resposta confirmada, salve em `answers[]` do `coach-ledger.json` (pergunta normalizada, resposta, escopo e data).
+3. Com a resposta confirmada, salve no mapa `answers` do `coach-ledger.json` usando chave normalizada da pergunta e valor `{ question, answer, scope, updatedAt }`.
 4. Reutilize a resposta em perguntas equivalentes nas próximas candidaturas; se o contexto mudar, confirme de novo antes de responder.
 
 ## Protocolo CDP (inspect → act → HITL → commit)

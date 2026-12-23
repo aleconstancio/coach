@@ -40,7 +40,7 @@ ficha** e pergunte de uma vez só o que faltar. Com workspace, `coach-ledger.jso
 - Formação e certificações (instituição, curso, ano); idiomas e nível real:
 - Pretensão salarial (CLT, PJ e internacional); contrato aceito:
 - Modelo/localizações aceitas e disponibilidade/aviso prévio:
-- PCD (opcional), empresas/setores que não quer e `answers[]` confirmadas:
+- PCD (opcional), empresas/setores que não quer e mapa `answers` confirmado:
 
 **Não deduza nada.** Nunca preencha por inferência: salário, PCD,
 disponibilidade, idioma, formação e certificação. Se o campo for obrigatório e
@@ -114,17 +114,18 @@ código que não chegou; teste técnico, comportamental ou vídeo; pergunta
 obrigatória sem resposta confirmada; dúvida sobre disclosure, PCD, salário ou
 documento. Nunca tente contornar esses gates.
 
-## 8. Loop de respostas aprendidas (`answers[]`)
+## 8. Loop de respostas aprendidas (`answers`)
 
 Toda pergunta desconhecida percorre o mesmo ciclo:
 
 1. A vaga fica pendente, com link e motivo.
 2. A pergunta entra no relatório, no bloco "Preciso de você".
-3. Com a resposta do humano, salve uma entrada em `answers[]` do ledger (ou da
-   ficha única): pergunta normalizada, resposta, escopo e data.
+3. Com a resposta do humano, salve no mapa `answers` do ledger (ou da ficha
+   única) usando uma chave normalizada da pergunta e o valor
+   `{ question, answer, scope, updatedAt }`.
 4. Nas próximas candidaturas, reutilize a resposta para perguntas
    equivalentes; se o contexto mudar, confirme de novo antes de responder.
-5. Nunca use `answers[]` para inventar algo que o humano não confirmou.
+5. Nunca use `answers` para inventar algo que o humano não confirmou.
 
 ## 9. Relatório de rodada
 

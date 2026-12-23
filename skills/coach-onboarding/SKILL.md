@@ -22,7 +22,7 @@ description: Build a Candidate Ledger from scratch with an honest capability che
 - Leia primeiro CV, portfólio e repositórios do workspace antes de perguntar.
 - Monte **uma única ficha** em `coach-ledger.json` (ou um único arquivo local quando rodar sem CLI) e pergunte de uma vez só o que faltar.
 - **Não deduza** nem preencha por inferência: salário/pretensão, PCD, disponibilidade/aviso prévio, nível de idioma, formação e certificações. Esses campos só entram com resposta explícita do humano.
-- Registre respostas confirmadas em `answers[]` (pergunta normalizada → resposta, escopo e data) para reutilizar em formulários e entrevistas.
+- Registre respostas confirmadas no mapa `answers` (chave normalizada → `{ question, answer, scope, updatedAt }`) para reutilizar em formulários e entrevistas.
 
 ## 4. Ledger e verdade
 

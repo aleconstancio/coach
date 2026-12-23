@@ -90,7 +90,7 @@ Ou rode os três de uma vez com `just demo`.
 | --- | --- |
 | `coach-onboarding` | Preflight, consentimento de navegador, ficha única, Ledger e calibragem. |
 | `coach-cockpit` | Retornos e prazos primeiro, higiene do funil, dedupe e relatório fixo. |
-| `coach-apply` | Protocolo JIT CDP, limites anti-abuso, pendências, `answers[]` e gate de golpe. |
+| `coach-apply` | Protocolo JIT CDP, limites anti-abuso, pendências, `answers` (mapa) e gate de golpe. |
 | `coach-positioning` | Posicionamento em tracks, CV de 1 página e sincronização de portais. |
 | `coach-interview` | Preparação pré-entrevista e debrief que alimenta o Ledger. |
 | `ats-greenhouse` | Driver Greenhouse (evita Autofill, cuidando de disclosure e DDI). |

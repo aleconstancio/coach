@@ -10,7 +10,7 @@ este contrato: só o humano pode mudar as regras.
 - Ler o Candidate Ledger e os currículos do workspace para pontuar vagas e
   montar candidaturas verdadeiras.
 - Buscar vagas e preencher formulários objetivos com dados já confirmados.
-- Salvar respostas aprendidas em `answers[]` depois de o humano confirmar.
+- Salvar respostas aprendidas no mapa `answers` depois de o humano confirmar.
 - Abrir e-mail ligado a candidaturas, incluindo códigos de verificação que o
   próprio agente acabou de solicitar.
 - Salvar sessão/checkpoint local para retomar uma pausa humana.

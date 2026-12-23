@@ -93,18 +93,18 @@
       "result": "As divergências caíram e as mudanças de esquema passaram a ser revisadas por contrato."
     }
   ],
-  "answers": [
-    {
+  "answers": {
+    "disponibilidade_para_inicio": {
       "question": "Disponibilidade para início",
       "answer": "30 dias após a proposta",
       "scope": "todas as candidaturas",
       "updatedAt": "2026-12-01"
     },
-    {
+    "pretensao_para_contrato_pj": {
       "question": "Pretensão para contrato PJ",
       "answer": "R$ 13.000 por mês",
       "scope": "vagas remotas no Brasil",
       "updatedAt": "2026-12-01"
     }
-  ]
+  }
 }
