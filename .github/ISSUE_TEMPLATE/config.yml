@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Segurança / vulnerabilidades
+    url: https://github.com/aleconstancio/coach/security/advisories/new
+    about: Reporte vulnerabilidades em privado; não abra issue pública com PII ou detalhes exploráveis.

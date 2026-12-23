@@ -1,0 +1,26 @@
+name: Feature request
+description: Proponha uma melhoria alinhada à tese do COACH.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema/oportunidade
+      description: Qual fluxo real melhora e como se conecta à conversão honesta e à evidência?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+      description: Comportamento desejado, limites de segurança e impacto em skills/docs.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Limites de segurança
+      options:
+        - label: Não auto-preenche CPF/RG/documento/endereço/CEP/senha/taxId
+        - label: Não burla gates nem registra Applied sem evidência
+        - label: Exemplos/testes usam somente dados fictícios

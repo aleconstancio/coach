@@ -1,0 +1,37 @@
+name: Bug report
+description: Relate um comportamento incorreto do COACH (sem dados pessoais reais).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Não inclua dados pessoais reais, currículos, cookies, tokens, senhas ou PII.
+        Vulnerabilidades devem ir para Security Advisories, não para issues públicas.
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: Descreva o comportamento observado e o esperado.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Como reproduzir
+      description: Passos mínimos com dados fictícios (ex.: workspace examples/demo).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão / commit
+      placeholder: "0.1.0 / hash"
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Ambiente
+      description: Sistema, Node.js, Chromium e ATS (se aplicável).
+    validations:
+      required: false
