@@ -866,14 +866,14 @@ async function startChromiumCdp() {
   }
   if (!ready) {
     child.kill();
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     return null;
   }
   return {
     cdpUrl: `http://127.0.0.1:${port}`,
     cleanup() {
       child.kill();
-      rmSync(profile, { recursive: true, force: true });
+      rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     },
   };
 }
