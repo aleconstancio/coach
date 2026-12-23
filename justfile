@@ -6,3 +6,8 @@ verify:
 
 test:
     node --test tests/*.test.mjs
+
+demo:
+    node bin/coach.mjs validate --workspace examples/demo
+    node bin/coach.mjs score --workspace examples/demo --jd examples/demo/jd-data-engineer.md
+    node bin/coach.mjs prep --workspace examples/demo --jd examples/demo/jd-data-engineer.md --company "Loja Exemplo S.A." --role "Engenheira de Dados"

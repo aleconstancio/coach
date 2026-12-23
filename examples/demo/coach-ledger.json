@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "candidate": {
+    "name": "Helena Exemplo",
+    "firstName": "Helena",
+    "lastName": "Exemplo",
+    "email": "helena.exemplo@example.org",
+    "phone": "+55 11 00000-0000",
+    "location": "São Paulo, SP · Remoto (UTC-3)",
+    "city": "São Paulo",
+    "state": "SP",
+    "country": "Brasil",
+    "linkedin": "https://example.org/in/helena-exemplo",
+    "github": "https://example.org/github/helena-exemplo",
+    "website": "https://helena-exemplo.example.org",
+    "yearsOfExperience": 6
+  },
+  "constraints": {
+    "remoteOnly": true,
+    "targetCompMin": { "currency": "BRL", "clt": 12000, "pj": 13000 },
+    "languages": ["pt-BR", "en"]
+  },
+  "capabilities": {
+    "production": ["python", "sql", "postgresql", "airflow"],
+    "functional": ["docker", "dbt"],
+    "neverClaim": ["kafka", "spark", "java"]
+  },
+  "tracks": [
+    {
+      "id": "dados",
+      "lang": "pt",
+      "headline": "Engenheira de Dados",
+      "summary": "Engenheira de Dados com 6 anos de experiência em pipelines de dados em Python, SQL e PostgreSQL, orquestração com Airflow e modelagem com dbt.",
+      "competencies": ["SQL & PostgreSQL", "Python & Airflow", "Modelagem de Dados"]
+    }
+  ],
+  "experience": [
+    {
+      "company": "Oficina Exemplo Ltda.",
+      "role": "Engenheira de Dados",
+      "location": "Remoto",
+      "dates": "2022 – presente",
+      "bullets": [
+        "Reduzi de 6 horas para 40 minutos o tempo de carga diária de um armazém de dados fictício, com validação automática de qualidade.",
+        "Modelei tabelas fato e dimensão em PostgreSQL para três squads de produto e documentei os contratos de dados.",
+        "Orquestrei mais de 30 pipelines em Airflow com alertas de atraso e reprocessamento idempotente."
+      ]
+    },
+    {
+      "company": "Nuvem Exemplo Tecnologia",
+      "role": "Analista de Dados",
+      "location": "São Paulo, SP",
+      "dates": "2020 – 2022",
+      "bullets": [
+        "Construí consultas SQL e painéis operacionais para acompanhar entregas e faturamento.",
+        "Automatizei extrações em Python que substituíram planilhas manuais em dois times."
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Pipeline Exemplo",
+      "tech": "Python, SQL, Airflow",
+      "description": "Projeto fictício de ingestão e transformação de dados com testes automatizados e documentação em Markdown."
+    }
+  ],
+  "education": [
+    {
+      "title": "Bacharelado em Sistemas de Informação",
+      "org": "Universidade Exemplo",
+      "year": "2020"
+    }
+  ],
+  "skillGroups": [
+    {
+      "category": "Dados",
+      "items": "Python, SQL, PostgreSQL, Airflow, Docker, dbt"
+    }
+  ],
+  "stories": [
+    {
+      "title": "Carga diária 9x mais rápida",
+      "tags": ["sql", "postgresql", "airflow", "performance"],
+      "situation": "A carga diária do armazém de dados fictício levava 6 horas e atrasava os painéis da manhã.",
+      "action": "Reescrevi as consultas críticas em SQL, adotei lotes idempotentes e adicionei validações de qualidade no Airflow.",
+      "result": "A carga passou a levar 40 minutos e os painéis ficaram prontos antes do início do expediente."
+    },
+    {
+      "title": "Contratos de dados para três squads",
+      "tags": ["postgresql", "dbt", "modelagem", "comunicação"],
+      "situation": "Três squads consumiam as mesmas tabelas com definições divergentes de métrica.",
+      "action": "Modelei o domínio em PostgreSQL e documentei os modelos com dbt e testes de unicidade e relacionamento.",
+      "result": "As divergências caíram e as mudanças de esquema passaram a ser revisadas por contrato."
+    }
+  ],
+  "answers": [
+    {
+      "question": "Disponibilidade para início",
+      "answer": "30 dias após a proposta",
+      "scope": "todas as candidaturas",
+      "updatedAt": "2026-12-01"
+    },
+    {
+      "question": "Pretensão para contrato PJ",
+      "answer": "R$ 13.000 por mês",
+      "scope": "vagas remotas no Brasil",
+      "updatedAt": "2026-12-01"
+    }
+  ]
+}
