@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: extractions/setup-just@v2
+      - uses: extractions/setup-just@v4
       - run: npm ci
       - run: node node_modules/playwright-core/cli.js install --with-deps chromium
       - run: just verify
